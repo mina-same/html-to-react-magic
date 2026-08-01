@@ -52,6 +52,8 @@ export type ProjectStatus =
   | "uploaded"
   | "extracting-audio"
   | "transcribing"
+  | "analyzing"
+  | "building-timeline"
   | "ready"
   | "rendering"
   | "completed"

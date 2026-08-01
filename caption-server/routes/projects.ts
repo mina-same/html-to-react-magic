@@ -103,7 +103,7 @@ router.get("/:id/video", async (req, res) => {
   }
   const videoPath = getVideoServePath(project.id, project.sourceVideoExt);
 
-  let stat: fsp.FileHandle | Awaited<ReturnType<typeof fsp.stat>>;
+  let stat: Awaited<ReturnType<typeof fsp.stat>>;
   try {
     stat = await fsp.stat(videoPath);
   } catch {
@@ -111,7 +111,9 @@ router.get("/:id/video", async (req, res) => {
     return;
   }
 
-  const total = (stat as Awaited<ReturnType<typeof fsp.stat>>).size;
+  // `Stats.size` is typed `number | bigint` under newer @types/node; videos are
+  // far below Number.MAX_SAFE_INTEGER, so narrowing to number is safe here.
+  const total = Number(stat.size);
   const contentType = VIDEO_MIME[project.sourceVideoExt] ?? "video/mp4";
   const range = req.headers.range;
 

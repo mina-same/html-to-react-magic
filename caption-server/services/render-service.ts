@@ -2,10 +2,21 @@ import { spawn } from "child_process";
 import * as fs from "fs/promises";
 import * as path from "path";
 import { randomUUID } from "crypto";
-import type { RenderJob, VideoProject } from "../types.js";
+import { durationToFrames, logger } from "@engine/shared";
+import { timelineHash, type TimelineDocument } from "@engine/timeline-schema";
+import type { RenderJob } from "../types.js";
 
 const MAX_CONCURRENT_RENDERS = Number(process.env.MAX_CONCURRENT_RENDERS ?? "1");
 const PROJECT_ROOT = process.cwd();
+
+/**
+ * The controlled URL from which the renderer loads a project's source video.
+ * Timeline validation only admits URLs under this prefix (§21).
+ */
+export function videoUrlFor(projectId: string): string {
+  const port = process.env.CAPTION_SERVER_PORT ?? 3001;
+  return `http://localhost:${port}/api/projects/${projectId}/video`;
+}
 
 // In-memory job store (reset on server restart, acceptable for local MVP)
 const jobs = new Map<string, RenderJob>();
@@ -27,12 +38,21 @@ function updateJob(jobId: string, updates: Partial<RenderJob>): RenderJob {
   return updated;
 }
 
+/**
+ * Queues a render of a validated timeline.
+ *
+ * The caller is responsible for having validated the document — this function
+ * takes a `TimelineDocument` precisely so that an unvalidated object cannot be
+ * passed by accident.
+ */
 export async function startRender(
-  project: VideoProject,
+  timeline: TimelineDocument,
   outputPath: string,
 ): Promise<RenderJob> {
-  // Prevent duplicate renders for same project
-  const existing = listJobsForProject(project.id).find(
+  const projectId = timeline.projectId;
+
+  // One render per project at a time; a repeat request joins the running job.
+  const existing = listJobsForProject(projectId).find(
     (j) => j.status === "queued" || j.status === "rendering",
   );
   if (existing) return existing;
@@ -41,7 +61,7 @@ export async function startRender(
   const now = new Date().toISOString();
   const job: RenderJob = {
     id: jobId,
-    projectId: project.id,
+    projectId,
     status: "queued",
     progress: 0,
     createdAt: now,
@@ -49,66 +69,50 @@ export async function startRender(
   };
   jobs.set(jobId, job);
 
-  // Run async (don't await)
-  void executeRender(jobId, project, outputPath);
-
+  void executeRender(jobId, timeline, outputPath);
   return job;
 }
 
 async function executeRender(
   jobId: string,
-  project: VideoProject,
+  timeline: TimelineDocument,
   outputPath: string,
 ): Promise<void> {
-  // Wait for slot
+  const log = logger.child({ projectId: timeline.projectId, jobId, stage: "render_final" });
+
   while (activeRenders >= MAX_CONCURRENT_RENDERS) {
     await new Promise((r) => setTimeout(r, 1000));
   }
 
   activeRenders++;
   updateJob(jobId, { status: "rendering", progress: 0 });
+  const startedAt = Date.now();
 
   try {
-    const durationInFrames = Math.max(
-      1,
-      Math.ceil((project.durationMs / 1000) * project.fps),
-    );
-
-    // Video is served by this same Express server
-    const videoUrl = `http://localhost:${process.env.CAPTION_SERVER_PORT ?? 3001}/api/projects/${project.id}/video`;
-
-    const inputProps = {
-      videoSrc: videoUrl,
-      captions: project.captions,
-      captionStyle: project.captionStyle,
-      captionGrouping: project.captionGrouping,
-      width: project.width,
-      height: project.height,
-      durationInFrames,
-      fps: project.fps,
-    };
-
-    // Write props to a temp file to avoid CLI length limits
+    // The timeline is the entire input. Duration and resolution come from its
+    // metadata via `calculateMetadata`, so the render cannot disagree with the
+    // document it was given.
     const propsFile = path.join(path.dirname(outputPath), `render-props-${jobId}.json`);
-    await fs.writeFile(propsFile, JSON.stringify(inputProps));
+    await fs.writeFile(propsFile, JSON.stringify({ timeline }));
 
     const remotionBin = path.join(PROJECT_ROOT, "node_modules", ".bin", "remotion");
     // index.tsx calls registerRoot() — required by the Remotion CLI entry-point validator
     const entryPoint = path.join(PROJECT_ROOT, "src", "remotion", "index.tsx");
 
-    await runRemotionRender(jobId, remotionBin, entryPoint, outputPath, propsFile);
+    log.info("render.started", {
+      timelineHash: timelineHash(timeline),
+      events: timeline.events.length,
+      frames: durationToFrames(timeline.metadata.duration, timeline.metadata.fps),
+    });
 
-    // Cleanup props file
+    await runRemotionRender(jobId, remotionBin, entryPoint, outputPath, propsFile);
     await fs.rm(propsFile, { force: true });
 
-    updateJob(jobId, {
-      status: "completed",
-      progress: 1,
-      outputPath,
-    });
+    updateJob(jobId, { status: "completed", progress: 1, outputPath });
+    log.info("render.completed", { durationMs: Date.now() - startedAt });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    console.error(`[render] Job ${jobId} failed:`, message);
+    log.error("render.failed", { error: message, durationMs: Date.now() - startedAt });
     updateJob(jobId, { status: "failed", error: message });
   } finally {
     activeRenders--;
@@ -126,7 +130,7 @@ function runRemotionRender(
     const args = [
       "render",
       entryPoint,
-      "CaptionedVideo",
+      "TimelineVideo",
       outputPath,
       `--props=${propsFile}`,
       "--log=error",

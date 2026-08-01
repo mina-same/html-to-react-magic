@@ -1,9 +1,10 @@
 import { Router } from "express";
 import * as fsp from "fs/promises";
 import * as path from "path";
+import { exportSRT } from "@engine/timeline-builder";
 import { getProject } from "../services/project-service.js";
 import { getRenderOutputPath } from "../services/project-service.js";
-import { exportSRT } from "../services/caption-service.js";
+import { getTimeline } from "../services/timeline-service.js";
 
 const router = Router();
 
@@ -37,12 +38,18 @@ router.get("/projects/:id/download/srt", async (req, res) => {
     return;
   }
 
-  if (project.captions.length === 0) {
+  const timeline = await getTimeline(project.id);
+  if (!timeline) {
     res.status(400).json({ error: "No captions available to export" });
     return;
   }
 
-  const srt = exportSRT(project.captions, project.captionGrouping);
+  const srt = exportSRT(timeline);
+  if (!srt) {
+    res.status(400).json({ error: "No captions available to export" });
+    return;
+  }
+
   const filename = `captions-${project.id.slice(0, 8)}.srt`;
   res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
   res.setHeader("Content-Type", "application/x-subrip; charset=utf-8");

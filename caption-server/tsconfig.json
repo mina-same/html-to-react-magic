@@ -11,8 +11,9 @@
     "esModuleInterop": true,
     "allowSyntheticDefaultImports": true,
     "paths": {
-      "@/*": ["../src/*"]
+      "@/*": ["../src/*"],
+      "@engine/*": ["../packages/*/src"]
     }
   },
-  "include": ["./**/*.ts", "../src/types/*.ts"]
+  "include": ["./**/*.ts", "../src/types/*.ts", "../packages/**/*.ts"]
 }

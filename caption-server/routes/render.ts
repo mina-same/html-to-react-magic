@@ -1,7 +1,8 @@
 import { Router } from "express";
-import { getProject } from "../services/project-service.js";
+import { isEditingError } from "@engine/shared";
+import { getProject, getRenderOutputPath } from "../services/project-service.js";
 import { startRender, getJob, cancelJob } from "../services/render-service.js";
-import { getRenderOutputPath } from "../services/project-service.js";
+import { getTimeline, validateOrThrow } from "../services/timeline-service.js";
 
 const router = Router();
 
@@ -16,14 +17,28 @@ router.post("/projects/:id/render", async (req, res) => {
     res.status(409).json({ error: "Project is not ready for rendering" });
     return;
   }
-  if (project.captions.length === 0) {
-    res.status(400).json({ error: "Project has no captions to render" });
+
+  const stored = await getTimeline(project.id);
+  if (!stored) {
+    res.status(400).json({
+      error: "This project has no timeline yet. Run transcription first.",
+    });
     return;
   }
 
-  const outputPath = getRenderOutputPath(project.id);
-  const job = await startRender(project, outputPath);
-  res.json({ job });
+  try {
+    // Re-validated on the way out, not just on the way in: the stored document
+    // may have been edited since it was built (§2.4).
+    const { timeline, warnings } = validateOrThrow(project.id, stored);
+    const job = await startRender(timeline, getRenderOutputPath(project.id));
+    res.json({ job, warnings });
+  } catch (error) {
+    if (isEditingError(error)) {
+      res.status(422).json(error.toClientJSON());
+      return;
+    }
+    throw error;
+  }
 });
 
 // Get render job status

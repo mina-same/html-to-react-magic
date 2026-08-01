@@ -4,6 +4,8 @@ import { LogoVideo, type LogoVideoProps } from "./LogoVideo";
 import { BrandedVideo, type BrandedVideoProps } from "./BrandedVideo";
 import { computeBrandedVideoDuration } from "./brandUtils";
 import { CaptionedVideo, type CaptionedVideoProps } from "./compositions/CaptionedVideo";
+import { TimelineVideo, type TimelineVideoProps } from "./compositions/TimelineVideo";
+import { createEmptyTimeline } from "@engine/timeline-builder";
 import { DEFAULT_CAPTION_STYLE, DEFAULT_CAPTION_GROUPING } from "../types/captions";
 
 // `Composition` requires a zod Schema type param. We don't use schemas, so the
@@ -89,7 +91,39 @@ export const RemotionRoot = () => {
         }}
       />
 
-      {/* Caption editor composition — used by the render CLI */}
+      {/*
+        ★ Timeline composition — the engine's only render target.
+        Everything the renderer needs comes from the validated TimelineDocument;
+        duration and resolution are read from its metadata rather than passed
+        alongside it, so a timeline can never disagree with its own composition.
+      */}
+      <Composition<NoSchema, TimelineVideoProps>
+        id="TimelineVideo"
+        component={TimelineVideo}
+        durationInFrames={300}
+        fps={30}
+        width={1080}
+        height={1920}
+        defaultProps={{
+          timeline: createEmptyTimeline({
+            projectId: "project_studio_placeholder",
+            videoUrl: "",
+            duration: 10,
+          }),
+        }}
+        calculateMetadata={async ({ props }) => {
+          const { duration, fps, width, height } = props.timeline.metadata;
+          return {
+            durationInFrames: Math.max(1, Math.ceil(duration * fps)),
+            fps,
+            width,
+            height,
+          };
+        }}
+      />
+
+      {/* Legacy caption composition — retained so projects created before the
+          timeline migration still render. Remove once none remain. */}
       <Composition<NoSchema, CaptionedVideoProps>
         id="CaptionedVideo"
         component={CaptionedVideo}

@@ -9,6 +9,8 @@ import projectsRouter from "./routes/projects.js";
 import transcribeRouter from "./routes/transcribe.js";
 import renderRouter from "./routes/render.js";
 import downloadRouter from "./routes/download.js";
+import timelineRouter from "./routes/timeline.js";
+import mediaRouter from "./routes/media.js";
 import { startCleanupScheduler } from "./services/cleanup-service.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -48,6 +50,8 @@ app.get("/health", (_req, res) => {
 
 app.use("/api/projects", uploadRouter);          // POST /api/projects (upload)
 app.use("/api/projects", projectsRouter);         // GET/PATCH/DELETE /api/projects/:id
+app.use("/api/projects", timelineRouter);         // GET/PUT /api/projects/:id/timeline
+app.use("/api/projects", mediaRouter);            // GET /api/projects/:id/media/:kind/:filename
 app.use("/api/transcribe", transcribeRouter);     // POST /api/transcribe/:id
 app.use("/api", renderRouter);                    // POST /api/projects/:id/render, GET /api/render-jobs/:id
 app.use("/api", downloadRouter);                  // GET /api/projects/:id/download/*

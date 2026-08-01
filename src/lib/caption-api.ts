@@ -6,6 +6,7 @@ import type {
   RenderJob,
   TranscribeOptions,
 } from "@/types/captions";
+import type { TimelineDocument } from "@engine/timeline-schema";
 import { trackAIUsage } from "@/lib/ai-usage";
 
 const API_BASE =
@@ -13,10 +14,7 @@ const API_BASE =
     ? import.meta.env.VITE_CAPTION_API_URL
     : "http://localhost:3001";
 
-async function apiFetch<T>(
-  endpoint: string,
-  init?: RequestInit,
-): Promise<T> {
+async function apiFetch<T>(endpoint: string, init?: RequestInit): Promise<T> {
   const url = `${API_BASE}${endpoint}`;
   const res = await fetch(url, {
     headers: { "Content-Type": "application/json", ...init?.headers },
@@ -112,10 +110,7 @@ export async function updateCaptions(
   return data.project;
 }
 
-export async function updateStyle(
-  projectId: string,
-  style: CaptionStyle,
-): Promise<VideoProject> {
+export async function updateStyle(projectId: string, style: CaptionStyle): Promise<VideoProject> {
   const data = await apiFetch<{ project: VideoProject }>(`/api/projects/${projectId}/style`, {
     method: "PATCH",
     body: JSON.stringify({ style }),
@@ -132,6 +127,25 @@ export async function updateGrouping(
     body: JSON.stringify({ grouping }),
   });
   return data.project;
+}
+
+// ─── Timeline ─────────────────────────────────────────────────────────────────
+
+/**
+ * The validated timeline behind the current export — captions, highlights,
+ * icons, numbers, everything the AI planned. Returns `null` for a project
+ * that predates the timeline pipeline or hasn't finished building one yet;
+ * callers should fall back to the legacy caption preview in that case.
+ */
+export async function getTimeline(projectId: string): Promise<TimelineDocument | null> {
+  try {
+    const data = await apiFetch<{ timeline: TimelineDocument }>(
+      `/api/projects/${projectId}/timeline`,
+    );
+    return data.timeline;
+  } catch {
+    return null;
+  }
 }
 
 // ─── Render ───────────────────────────────────────────────────────────────────

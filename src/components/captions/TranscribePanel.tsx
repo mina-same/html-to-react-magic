@@ -23,9 +23,18 @@ const STATUS_LABELS: Record<string, string> = {
   uploaded: "تم الرفع",
   "extracting-audio": "جاري استخراج الصوت…",
   transcribing: "جاري تفريغ الكلام…",
+  analyzing: "جاري تحليل المحتوى…",
+  "building-timeline": "جاري إعداد المشروع…",
   ready: "جاهز",
   failed: "فشل",
 };
+
+// Every status the pipeline passes through between upload and "ready", in
+// order — drives both `isProcessing` and the step indicator below. A status
+// missing from this list falls through to the initial setup screen instead of
+// showing progress, which is what happened when "analyzing" and
+// "building-timeline" were added to the server without updating this list.
+const PROCESSING_STEPS = ["extracting-audio", "transcribing", "analyzing", "building-timeline"] as const;
 
 export function TranscribePanel({ project: initialProject, onReady }: Props) {
   const [project, setProject] = useState(initialProject);
@@ -34,8 +43,7 @@ export function TranscribePanel({ project: initialProject, onReady }: Props) {
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const isProcessing =
-    project.status === "extracting-audio" || project.status === "transcribing";
+  const isProcessing = (PROCESSING_STEPS as readonly string[]).includes(project.status);
 
   // Poll for status changes during processing
   useEffect(() => {
@@ -94,19 +102,24 @@ export function TranscribePanel({ project: initialProject, onReady }: Props) {
         <h2 className="text-xl font-semibold mb-2">{STATUS_LABELS[project.status]}</h2>
         <p className="text-muted-foreground text-sm">قد يستغرق هذا دقيقة للفيديوهات الطويلة.</p>
         <div className="mt-4 flex gap-3 items-center text-sm">
-          {["extracting-audio", "transcribing"].map((s) => (
-            <div key={s} className="flex items-center gap-1.5">
-              {project.status === s ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
-              ) : project.status === "ready" ||
-                (s === "extracting-audio" && project.status === "transcribing") ? (
-                <CheckCircle2 className="h-3.5 w-3.5 text-green-500" />
-              ) : (
-                <div className="h-3.5 w-3.5 rounded-full border border-border" />
-              )}
-              <span className="text-muted-foreground">{STATUS_LABELS[s]}</span>
-            </div>
-          ))}
+          {PROCESSING_STEPS.map((s, index) => {
+            const currentIndex = PROCESSING_STEPS.indexOf(
+              project.status as (typeof PROCESSING_STEPS)[number],
+            );
+            const isDone = currentIndex === -1 || index < currentIndex;
+            return (
+              <div key={s} className="flex items-center gap-1.5">
+                {project.status === s ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
+                ) : isDone ? (
+                  <CheckCircle2 className="h-3.5 w-3.5 text-green-500" />
+                ) : (
+                  <div className="h-3.5 w-3.5 rounded-full border border-border" />
+                )}
+                <span className="text-muted-foreground">{STATUS_LABELS[s]}</span>
+              </div>
+            );
+          })}
         </div>
       </div>
     );
