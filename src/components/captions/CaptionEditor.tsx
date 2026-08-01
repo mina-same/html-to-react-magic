@@ -5,15 +5,25 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
 import type { VideoProject, CaptionWord, CaptionStyle, CaptionGrouping } from "@/types/captions";
+import type {
+  TimelineDocument,
+  CaptionStyle as TimelineCaptionStyle,
+  Palette,
+} from "@engine/timeline-schema";
+import { resolveHighlightColor } from "@engine/timeline-schema";
 import {
   updateCaptions,
   updateStyle,
   updateGrouping,
+  getTimeline,
+  saveTimeline,
 } from "@/lib/caption-api";
 import { VideoPreview } from "./VideoPreview";
 import { CaptionList } from "./CaptionList";
 import { CaptionStylePanel } from "./CaptionStylePanel";
+import { SpecialWordsPanel } from "./SpecialWordsPanel";
 import { RenderPanel } from "./RenderPanel";
+import type { WordHighlight } from "./CaptionRow";
 
 type Props = {
   initialProject: VideoProject;
@@ -22,8 +32,17 @@ type Props = {
 
 const AUTOSAVE_DELAY = 1500;
 
+const HIGHLIGHT_LABELS: Record<string, string> = {
+  warning: "تحذير",
+  success: "نجاح",
+  money: "مال",
+  emphasis: "تأكيد",
+  accent: "ثانوي",
+};
+
 export function CaptionEditor({ initialProject, onBack }: Props) {
   const [project, setProject] = useState(initialProject);
+  const [timeline, setTimeline] = useState<TimelineDocument | null | undefined>(undefined);
   const [activeCaptionId, setActiveCaptionId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const playerRef = useRef<PlayerRef>(null);
@@ -31,6 +50,33 @@ export function CaptionEditor({ initialProject, onBack }: Props) {
   const pendingCaptionsRef = useRef<CaptionWord[] | null>(null);
   const pendingStyleRef = useRef<CaptionStyle | null>(null);
   const pendingGroupingRef = useRef<CaptionGrouping | null>(null);
+  const pendingTimelineRef = useRef<TimelineDocument | null>(null);
+
+  // Fetched once per project; edits below update this in place and PUT it back.
+  useEffect(() => {
+    let cancelled = false;
+    setTimeline(undefined);
+    getTimeline(project.id).then((t) => {
+      if (!cancelled) setTimeline(t);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [project.id]);
+
+  // wordId -> highlight, so both the video preview and the الترجمات list can
+  // mark the same "special" words without duplicating the resolution logic.
+  const highlightsByWordId = (() => {
+    if (!timeline) return undefined;
+    const map = new Map<string, WordHighlight>();
+    for (const event of timeline.events) {
+      if (event.type !== "caption_highlight") continue;
+      const color = resolveHighlightColor(event.style, timeline.style.palette, event.color);
+      const label = HIGHLIGHT_LABELS[event.style] ?? event.style;
+      for (const wordId of event.wordIds) map.set(wordId, { color, label });
+    }
+    return map;
+  })();
 
   // Ref keeps handleTimeUpdate stable — re-rendering on every player frame
   // starves the main thread and makes the Player re-seek (audio repeats).
@@ -53,7 +99,12 @@ export function CaptionEditor({ initialProject, onBack }: Props) {
   // Warn before leaving with unsaved changes
   useEffect(() => {
     const handler = (e: BeforeUnloadEvent) => {
-      if (pendingCaptionsRef.current || pendingStyleRef.current || pendingGroupingRef.current) {
+      if (
+        pendingCaptionsRef.current ||
+        pendingStyleRef.current ||
+        pendingGroupingRef.current ||
+        pendingTimelineRef.current
+      ) {
         e.preventDefault();
       }
     };
@@ -67,7 +118,14 @@ export function CaptionEditor({ initialProject, onBack }: Props) {
   }
 
   async function flushSave() {
-    if (!pendingCaptionsRef.current && !pendingStyleRef.current && !pendingGroupingRef.current) return;
+    if (
+      !pendingCaptionsRef.current &&
+      !pendingStyleRef.current &&
+      !pendingGroupingRef.current &&
+      !pendingTimelineRef.current
+    ) {
+      return;
+    }
     setSaving(true);
     try {
       const saves: Promise<VideoProject>[] = [];
@@ -83,7 +141,16 @@ export function CaptionEditor({ initialProject, onBack }: Props) {
         saves.push(updateGrouping(project.id, pendingGroupingRef.current));
         pendingGroupingRef.current = null;
       }
-      const results = await Promise.all(saves);
+
+      const timelineToSave = pendingTimelineRef.current;
+      pendingTimelineRef.current = null;
+
+      const [results] = await Promise.all([
+        Promise.all(saves),
+        timelineToSave
+          ? saveTimeline(project.id, timelineToSave).then(setTimeline)
+          : Promise.resolve(),
+      ]);
       if (results.length > 0) setProject(results[results.length - 1]);
     } catch {
       toast.error("فشل الحفظ التلقائي");
@@ -117,6 +184,26 @@ export function CaptionEditor({ initialProject, onBack }: Props) {
       scheduleAutosave();
     },
     [project.id],
+  );
+
+  const handleHighlightSettingsChange = useCallback(
+    (patch: { caption?: Partial<TimelineCaptionStyle>; palette?: Partial<Palette> }) => {
+      setTimeline((t) => {
+        if (!t) return t;
+        const next: TimelineDocument = {
+          ...t,
+          style: {
+            ...t.style,
+            caption: patch.caption ? { ...t.style.caption, ...patch.caption } : t.style.caption,
+            palette: patch.palette ? { ...t.style.palette, ...patch.palette } : t.style.palette,
+          },
+        };
+        pendingTimelineRef.current = next;
+        return next;
+      });
+      scheduleAutosave();
+    },
+    [],
   );
 
   const handleSeek = useCallback(
@@ -163,6 +250,7 @@ export function CaptionEditor({ initialProject, onBack }: Props) {
         <div className="flex flex-col gap-4 p-4 border-r shrink-0 overflow-y-auto">
           <VideoPreview
             project={project}
+            timeline={timeline}
             onTimeUpdate={handleTimeUpdate}
             playerRef={playerRef}
           />
@@ -177,12 +265,16 @@ export function CaptionEditor({ initialProject, onBack }: Props) {
                 الترجمات ({project.captions.length})
               </TabsTrigger>
               <TabsTrigger value="style">التنسيق</TabsTrigger>
+              <TabsTrigger value="special" disabled={!timeline}>
+                الكلمات المميزة
+              </TabsTrigger>
             </TabsList>
 
             <TabsContent value="captions" className="flex-1 min-h-0 mt-2 overflow-hidden">
               <CaptionList
                 captions={project.captions}
                 activeCaptionId={activeCaptionId}
+                highlightsByWordId={highlightsByWordId}
                 onChange={handleCaptionsChange}
                 onSeek={handleSeek}
               />
@@ -195,6 +287,16 @@ export function CaptionEditor({ initialProject, onBack }: Props) {
                 onStyleChange={handleStyleChange}
                 onGroupingChange={handleGroupingChange}
               />
+            </TabsContent>
+
+            <TabsContent value="special" className="flex-1 min-h-0 mt-2 overflow-hidden">
+              {timeline && (
+                <SpecialWordsPanel
+                  caption={timeline.style.caption}
+                  palette={timeline.style.palette}
+                  onChange={handleHighlightSettingsChange}
+                />
+              )}
             </TabsContent>
           </Tabs>
         </div>

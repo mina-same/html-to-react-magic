@@ -1,40 +1,29 @@
-import { useRef, useEffect, useState } from "react";
+import { useRef, useEffect } from "react";
 import { Player, type PlayerRef } from "@remotion/player";
 import { Loader2 } from "lucide-react";
 import { CaptionedVideo } from "@/remotion/compositions/CaptionedVideo";
 import { TimelineVideo } from "@/remotion/compositions/TimelineVideo";
 import type { TimelineDocument } from "@engine/timeline-schema";
 import type { VideoProject } from "@/types/captions";
-import { getVideoStreamUrl, getTimeline } from "@/lib/caption-api";
+import { getVideoStreamUrl } from "@/lib/caption-api";
 
 type Props = {
   project: VideoProject;
+  /**
+   * The timeline — not `project.captions` — is what the export renders from
+   * (captions, AI highlights, icons, numbers). Owned by the parent so style
+   * panel edits (palette, highlight theme) reflect here immediately instead
+   * of round-tripping through a refetch. `undefined` = loading, `null` = no
+   * timeline yet (a pre-migration project), object = ready.
+   */
+  timeline: TimelineDocument | null | undefined;
   onTimeUpdate?: (ms: number) => void;
   playerRef?: React.RefObject<PlayerRef | null>;
 };
 
-export function VideoPreview({ project, onTimeUpdate, playerRef }: Props) {
+export function VideoPreview({ project, timeline, onTimeUpdate, playerRef }: Props) {
   const internalRef = useRef<PlayerRef>(null);
   const ref = (playerRef ?? internalRef) as React.RefObject<PlayerRef>;
-
-  const [timeline, setTimeline] = useState<TimelineDocument | null | undefined>(undefined);
-
-  // The timeline — not `project.captions` — is what the export renders from
-  // (captions, AI highlights, icons, numbers). Fetched once per project; the
-  // caption/style editors below still write to the legacy `project.*` fields
-  // and are NOT reflected here yet, so this preview can lag behind an edit
-  // that hasn't been exported. `undefined` = loading, `null` = no timeline
-  // (a pre-migration project), object = ready.
-  useEffect(() => {
-    let cancelled = false;
-    setTimeline(undefined);
-    getTimeline(project.id).then((t) => {
-      if (!cancelled) setTimeline(t);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [project.id]);
 
   // Subscribe to Remotion Player frame updates via its event emitter
   useEffect(() => {

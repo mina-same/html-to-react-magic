@@ -336,7 +336,7 @@ export function CaptionStylePanel({ style, grouping, onStyleChange, onGroupingCh
   );
 }
 
-function ColorRow({
+export function ColorRow({
   label,
   value,
   onChange,

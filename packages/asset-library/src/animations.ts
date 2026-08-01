@@ -224,6 +224,17 @@ export const ANIMATION_PRESETS: AnimationPresetDefinition[] = [
     family: "draw",
   },
   {
+    id: "outline",
+    label: "Outline chip",
+    supportedEventTypes: ["caption_highlight"],
+    minDuration: 0.15,
+    maxDuration: 1.5,
+    allowsExitAnimation: false,
+    allowsIdleAnimation: false,
+    intensityRange: [0.2, 1],
+    family: "emphasis",
+  },
+  {
     id: "circle_draw",
     label: "Circle draw",
     supportedEventTypes: ["caption_highlight", "shape"],

@@ -148,6 +148,21 @@ export async function getTimeline(projectId: string): Promise<TimelineDocument |
   }
 }
 
+/** Replaces the timeline — validated server-side exactly like an AI edit (§2.4). */
+export async function saveTimeline(
+  projectId: string,
+  timeline: TimelineDocument,
+): Promise<TimelineDocument> {
+  const data = await apiFetch<{ timeline: TimelineDocument }>(
+    `/api/projects/${projectId}/timeline`,
+    {
+      method: "PUT",
+      body: JSON.stringify({ timeline }),
+    },
+  );
+  return data.timeline;
+}
+
 // ─── Render ───────────────────────────────────────────────────────────────────
 
 export async function startRender(projectId: string): Promise<RenderJob> {

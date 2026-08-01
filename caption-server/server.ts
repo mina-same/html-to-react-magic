@@ -24,13 +24,17 @@ app.use(
   cors({
     origin: (origin, cb) => {
       // Allow requests from the React dev server (any localhost port) and from the renderer (no origin)
-      if (!origin || origin.startsWith("http://localhost") || origin.startsWith("http://127.0.0.1")) {
+      if (
+        !origin ||
+        origin.startsWith("http://localhost") ||
+        origin.startsWith("http://127.0.0.1")
+      ) {
         cb(null, true);
       } else {
         cb(new Error(`CORS policy: origin ${origin} not allowed`));
       }
     },
-    methods: ["GET", "POST", "PATCH", "DELETE"],
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
   }),
 );
 
@@ -48,31 +52,26 @@ app.get("/health", (_req, res) => {
 
 // ─── Routes ──────────────────────────────────────────────────────────────────
 
-app.use("/api/projects", uploadRouter);          // POST /api/projects (upload)
-app.use("/api/projects", projectsRouter);         // GET/PATCH/DELETE /api/projects/:id
-app.use("/api/projects", timelineRouter);         // GET/PUT /api/projects/:id/timeline
-app.use("/api/projects", mediaRouter);            // GET /api/projects/:id/media/:kind/:filename
-app.use("/api/transcribe", transcribeRouter);     // POST /api/transcribe/:id
-app.use("/api", renderRouter);                    // POST /api/projects/:id/render, GET /api/render-jobs/:id
-app.use("/api", downloadRouter);                  // GET /api/projects/:id/download/*
+app.use("/api/projects", uploadRouter); // POST /api/projects (upload)
+app.use("/api/projects", projectsRouter); // GET/PATCH/DELETE /api/projects/:id
+app.use("/api/projects", timelineRouter); // GET/PUT /api/projects/:id/timeline
+app.use("/api/projects", mediaRouter); // GET /api/projects/:id/media/:kind/:filename
+app.use("/api/transcribe", transcribeRouter); // POST /api/transcribe/:id
+app.use("/api", renderRouter); // POST /api/projects/:id/render, GET /api/render-jobs/:id
+app.use("/api", downloadRouter); // GET /api/projects/:id/download/*
 
 // ─── Error handler ────────────────────────────────────────────────────────────
 
-app.use(
-  (
-    err: Error,
-    _req: express.Request,
-    res: express.Response,
-    _next: express.NextFunction,
-  ) => {
-    console.error("[server] Error:", err.message);
-    if (err.message?.includes("File too large")) {
-      res.status(413).json({ error: `File exceeds ${process.env.MAX_UPLOAD_SIZE_MB ?? 500}MB limit` });
-      return;
-    }
-    res.status(500).json({ error: err.message ?? "Internal server error" });
-  },
-);
+app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  console.error("[server] Error:", err.message);
+  if (err.message?.includes("File too large")) {
+    res
+      .status(413)
+      .json({ error: `File exceeds ${process.env.MAX_UPLOAD_SIZE_MB ?? 500}MB limit` });
+    return;
+  }
+  res.status(500).json({ error: err.message ?? "Internal server error" });
+});
 
 // ─── Start ────────────────────────────────────────────────────────────────────
 

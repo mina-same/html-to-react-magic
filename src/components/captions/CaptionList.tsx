@@ -1,16 +1,24 @@
 import { useCallback, useEffect, useRef } from "react";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import type { CaptionWord } from "@/types/captions";
-import { CaptionRow } from "./CaptionRow";
+import { CaptionRow, type WordHighlight } from "./CaptionRow";
 
 type Props = {
   captions: CaptionWord[];
   activeCaptionId: string | null;
+  /** Special-word highlight, keyed by word id — same id space as `CaptionWord.id`. */
+  highlightsByWordId?: Map<string, WordHighlight>;
   onChange: (updated: CaptionWord[]) => void;
   onSeek: (ms: number) => void;
 };
 
-export function CaptionList({ captions, activeCaptionId, onChange, onSeek }: Props) {
+export function CaptionList({
+  captions,
+  activeCaptionId,
+  highlightsByWordId,
+  onChange,
+  onSeek,
+}: Props) {
   const activeIdx = activeCaptionId
     ? captions.findIndex((c) => c.id === activeCaptionId)
     : -1;
@@ -60,6 +68,7 @@ export function CaptionList({ captions, activeCaptionId, onChange, onSeek }: Pro
             <CaptionRow
               word={word}
               isActive={idx === activeIdx}
+              highlight={highlightsByWordId?.get(word.id)}
               onChange={handleRowChange}
               onDelete={handleRowDelete}
               onSeek={handleRowSeek}

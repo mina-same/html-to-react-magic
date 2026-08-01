@@ -37,6 +37,13 @@ export const CaptionStyleSchema = z.object({
   maxWidth: z.number().min(10).max(100),
   animation: z.enum(["none", "pop", "fade", "slide"]),
   direction: z.enum(["ltr", "rtl", "auto"]),
+  /**
+   * How highlighted ("special") words are drawn. `auto` keeps the planner's
+   * own per-word variety (§10.6); any other value forces every highlight in
+   * this project to the same treatment, which is what a user picking one
+   * theme in the style panel expects.
+   */
+  highlightTheme: z.enum(["auto", "marker", "underline", "glow", "outline"]).default("auto"),
 });
 export type CaptionStyle = z.infer<typeof CaptionStyleSchema>;
 
@@ -60,6 +67,7 @@ export const DEFAULT_CAPTION_STYLE: CaptionStyle = {
   maxWidth: 85,
   animation: "pop",
   direction: "auto",
+  highlightTheme: "auto",
 };
 
 // ─── Density limits ──────────────────────────────────────────────────────────
@@ -99,6 +107,14 @@ export const PaletteSchema = z.object({
   accent: z.string(),
   neutral: z.string(),
   background: z.string(),
+  /**
+   * Semantic colors for highlighted ("special") caption words (§7.6). Kept in
+   * the palette — not hardcoded in the renderer — so a user can recolor them
+   * the same way they recolor everything else: one palette edit.
+   */
+  warning: z.string().default("#FF4D4D"),
+  success: z.string().default("#3ED598"),
+  money: z.string().default("#FFC94A"),
 });
 export type Palette = z.infer<typeof PaletteSchema>;
 
@@ -138,6 +154,9 @@ export const DEFAULT_TIMELINE_STYLE: TimelineStyle = {
     accent: "#FFD700",
     neutral: "#FFFFFF",
     background: "#000000",
+    warning: "#FF4D4D",
+    success: "#3ED598",
+    money: "#FFC94A",
   },
   iconPack: "outline",
   fontFamily: "Arial, sans-serif",

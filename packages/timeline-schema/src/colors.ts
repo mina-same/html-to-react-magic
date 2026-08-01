@@ -30,11 +30,11 @@ export function resolveHighlightColor(
   if (override) return override;
   switch (style) {
     case "warning":
-      return "#FF4D4D";
+      return palette.warning;
     case "success":
-      return "#3ED598";
+      return palette.success;
     case "money":
-      return "#FFC94A";
+      return palette.money;
     case "emphasis":
       return palette.accent;
     case "accent":

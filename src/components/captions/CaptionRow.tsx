@@ -1,11 +1,15 @@
 import { memo, useState } from "react";
-import { Trash2, Play } from "lucide-react";
+import { Trash2, Play, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { CaptionWord } from "@/types/captions";
+
+/** What the الترجمات list needs to know about a highlighted word — just enough to draw a marker. */
+export type WordHighlight = { color: string; label: string };
 
 type Props = {
   word: CaptionWord;
   isActive: boolean;
+  highlight?: WordHighlight;
   onChange: (updated: CaptionWord) => void;
   onDelete: (id: string) => void;
   onSeek: (ms: number) => void;
@@ -29,6 +33,7 @@ function displayToMs(value: string): number | null {
 export const CaptionRow = memo(function CaptionRow({
   word,
   isActive,
+  highlight,
   onChange,
   onDelete,
   onSeek,
@@ -75,6 +80,18 @@ export const CaptionRow = memo(function CaptionRow({
       >
         <Play className="h-3 w-3" />
       </Button>
+
+      {/* Special-word marker */}
+      {highlight && (
+        <span className="shrink-0" title={`كلمة مميزة: ${highlight.label}`}>
+          <Sparkles
+            className="h-3.5 w-3.5"
+            style={{ color: highlight.color }}
+            fill={highlight.color}
+            strokeWidth={1.5}
+          />
+        </span>
+      )}
 
       {/* Editable text */}
       <input

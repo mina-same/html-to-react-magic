@@ -1,12 +1,26 @@
 import type { CSSProperties } from "react";
 import { interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
 import {
+  readableTextColor,
   resolveHighlightColor,
+  withAlpha,
   type CaptionEvent,
   type CaptionHighlightEvent,
   type CaptionStyle,
   type Palette,
 } from "@engine/timeline-schema";
+
+/**
+ * A `highlightTheme` other than `auto` forces every highlight in the project
+ * onto one preset, overriding whatever the planner varied per word (§10.6) —
+ * this is what makes the style panel's theme picker actually take effect.
+ */
+const THEME_TO_PRESET: Record<Exclude<CaptionStyle["highlightTheme"], "auto">, string> = {
+  marker: "highlight",
+  underline: "underline_draw",
+  glow: "glow",
+  outline: "outline",
+};
 
 /**
  * Draws one caption page.
@@ -138,6 +152,14 @@ function WordSpan({ text, isActive, activeSince, highlight, style, scale }: Word
   const strokeWidth = Math.round(style.strokeWidth * scale);
   const letterSpacing = Math.round(style.letterSpacing * scale * 10) / 10;
 
+  // `highlightTheme` on the project overrides whatever preset this
+  // particular word was planned with — a user picking one theme in the
+  // style panel expects every highlight to obey it, not just future ones.
+  const preset =
+    highlight && style.highlightTheme !== "auto"
+      ? THEME_TO_PRESET[style.highlightTheme]
+      : highlight?.preset;
+
   // A semantic highlight outranks the active-word colour: emphasis is an
   // editing decision, whereas the active word is just playback feedback.
   const color = highlight ? highlight.color : isActive ? style.activeWordColor : style.textColor;
@@ -146,7 +168,7 @@ function WordSpan({ text, isActive, activeSince, highlight, style, scale }: Word
     fontFamily: style.fontFamily,
     fontSize: Math.round(style.fontSize * scale),
     fontWeight: style.fontWeight,
-    color: highlight?.preset === "highlight" ? "#111111" : color,
+    color: highlight && preset === "highlight" ? readableTextColor(highlight.color) : color,
     display: "inline-block",
     position: "relative",
     letterSpacing: letterSpacing !== 0 ? `${letterSpacing}px` : undefined,
@@ -154,7 +176,7 @@ function WordSpan({ text, isActive, activeSince, highlight, style, scale }: Word
       ? `0 ${Math.round(2 * scale)}px ${Math.round(8 * scale)}px rgba(0,0,0,0.9), 0 0 ${Math.round(4 * scale)}px rgba(0,0,0,0.8)`
       : undefined,
     WebkitTextStroke: strokeWidth > 0 ? `${strokeWidth}px ${style.strokeColor}` : undefined,
-    ...highlightDecoration(highlight, scale, style.fontSize),
+    ...highlightDecoration(highlight, preset, scale, style.fontSize),
     ...activeTransform(
       style.animation,
       isActive ? frame - activeSince * fps : -1,
@@ -165,7 +187,7 @@ function WordSpan({ text, isActive, activeSince, highlight, style, scale }: Word
   return (
     <span style={spanStyle}>
       {display}
-      {highlight?.preset === "underline_draw" && (
+      {highlight && preset === "underline_draw" && (
         <span
           style={{
             position: "absolute",
@@ -185,11 +207,12 @@ function WordSpan({ text, isActive, activeSince, highlight, style, scale }: Word
 /** Background or glow applied by a highlight preset. */
 function highlightDecoration(
   highlight: ResolvedHighlight | undefined,
+  preset: string | undefined,
   scale: number,
   fontSize: number,
 ): CSSProperties {
   if (!highlight) return {};
-  switch (highlight.preset) {
+  switch (preset) {
     case "highlight":
       return {
         backgroundColor: highlight.color,
@@ -198,6 +221,14 @@ function highlightDecoration(
       };
     case "glow":
       return { textShadow: `0 0 ${Math.round(0.3 * fontSize * scale)}px ${highlight.color}` };
+    case "outline":
+      return {
+        color: highlight.color,
+        padding: `0 ${Math.round(0.1 * fontSize * scale)}px`,
+        borderRadius: Math.round(0.07 * fontSize * scale),
+        border: `${Math.max(1, Math.round(0.035 * fontSize * scale))}px solid ${highlight.color}`,
+        backgroundColor: withAlpha(highlight.color, 0.14),
+      };
     default:
       return {};
   }
