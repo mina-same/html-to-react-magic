@@ -27,6 +27,9 @@ import {
   textToSlides,
   wrapText,
   generateAmbientMusic,
+  readPendingSync,
+  writePendingSync,
+  clearPendingSync,
   type Tab,
   type ContentKey,
   type Step,
@@ -37,7 +40,9 @@ import {
   generateTTS,
   extractBrandFromFileId,
   extractBrandFromPdf,
-  callDalle,
+  requestImageGeneration,
+  pollImageJob,
+  fetchActiveImageJob,
   CONTENT_PAGE_STYLES,
 } from "./ai";
 import ContentHistory from "./ContentHistory";
@@ -169,6 +174,34 @@ export default function ContentPage({ assocName = "الجمعية" }: Props) {
     if (profile?.ai_brand) setBrandContext(profile.ai_brand);
   }, [profile?.ai_brand]);
 
+  // ── Recover content that failed to reach Supabase last time ──
+  // If a generate/image/render call finished but the DB write timed out or
+  // errored, the result was kept in localStorage (see writePendingSync
+  // below). Retry pushing it once we have a session, and again if the
+  // connection comes back while the page stays open — so a flaky DB call
+  // never means the generated content/image is actually lost.
+  const flushPendingSync = useCallback(() => {
+    const pending = readPendingSync();
+    if (!pending) return;
+    contentGenerationsDb
+      .update(pending.id, pending.content, undefined, pending.prompt)
+      .then(() => {
+        clearPendingSync(pending.id);
+        toast.success("تمت مزامنة المحتوى المحفوظ محلياً مع قاعدة البيانات");
+        qc.invalidateQueries({ queryKey: contentKey });
+      })
+      .catch(() => {
+        // still unreachable — leave it queued for the next attempt
+      });
+  }, [qc, contentKey]);
+
+  useEffect(() => {
+    if (!assocId) return;
+    flushPendingSync();
+    window.addEventListener("online", flushPendingSync);
+    return () => window.removeEventListener("online", flushPendingSync);
+  }, [assocId, flushPendingSync]);
+
   // ── Reset audio duration when the audio URL changes ────────
   useEffect(() => {
     setAudioDurationSec(0);
@@ -204,32 +237,53 @@ export default function ContentPage({ assocName = "الجمعية" }: Props) {
     }
   }, []);
 
-  // ── Load the most recent generation when the list arrives ──
-  // (mirrors the original "first item if no LS cache" behaviour)
-  useEffect(() => {
-    if (!contentQ.data || contentQ.data.length === 0) return;
-    if (localStorage.getItem(LS_KEY)) return; // LS draft takes priority
-    setActiveId((current) => {
-      if (current !== null) return current; // already editing something
-      const item = contentQ.data![0];
-      setPrompt(item.prompt);
-      setContent(item.content);
-      const imgs: Partial<Record<Tab, string>> = {};
-      (["post", "story", "donation", "video"] as ContentKey[]).forEach((k) => {
-        const img = getDisplayableImage(item.content[k]);
-        if (img) imgs[k] = img;
-      });
-      setImages(imgs);
-      return item.id;
-    });
-  }, [contentQ.data]);
-
   const persist = useCallback((c: GeneratedContent, p: string, id: number | null) => {
     localStorage.setItem(
       LS_KEY,
       JSON.stringify({ content: c, prompt: p, id: id && id > 0 ? id : null }),
     );
   }, []);
+
+  // ── Reconcile the active item from Supabase whenever fresh data arrives ──
+  // Supabase is the source of truth. A generation (esp. an image, which can
+  // take many seconds) may finish its DB write after the user has already
+  // navigated away and come back — that remount reads localStorage before
+  // the write lands, so without this it can render the page without the
+  // image that's already sitting in the database. Re-sync from the server
+  // record any time the list changes, unless there's a local write still
+  // queued (pending sync) that hasn't reached the DB yet.
+  useEffect(() => {
+    if (!contentQ.data || contentQ.data.length === 0) return;
+
+    const activeItem = activeId ? contentQ.data.find((h) => h.id === activeId) : undefined;
+    if (activeItem) {
+      if (readPendingSync()?.id === activeItem.id) return; // local write still in flight
+      // Leave `prompt` alone — the user may be mid-edit on an unsaved draft.
+      setContent(activeItem.content);
+      const imgs: Partial<Record<Tab, string>> = {};
+      (["post", "story", "donation", "video"] as ContentKey[]).forEach((k) => {
+        const img = getDisplayableImage(activeItem.content[k]);
+        if (img) imgs[k] = img;
+      });
+      setImages(imgs);
+      persist(activeItem.content, activeItem.prompt, activeItem.id);
+      return;
+    }
+
+    if (activeId !== null) return; // editing an item not (yet) in the DB list
+    if (localStorage.getItem(LS_KEY)) return; // no matching DB item yet; keep LS draft
+    // First-time visit with nothing cached locally: default to the latest generation
+    const item = contentQ.data[0];
+    setPrompt(item.prompt);
+    setContent(item.content);
+    const imgs: Partial<Record<Tab, string>> = {};
+    (["post", "story", "donation", "video"] as ContentKey[]).forEach((k) => {
+      const img = getDisplayableImage(item.content[k]);
+      if (img) imgs[k] = img;
+    });
+    setImages(imgs);
+    setActiveId(item.id);
+  }, [contentQ.data, activeId, persist]);
 
   const startNew = () => {
     setContent(EMPTY);
@@ -378,6 +432,7 @@ export default function ContentPage({ assocName = "الجمعية" }: Props) {
           mutP.catch(() => {}); // swallow if timeout wins
           await raceTimeout(mutP, 8000);
           persist(next, prompt, currentId);
+          clearPendingSync(currentId as number);
           advanceStep(2, "تم الحفظ");
         } catch (dbErr) {
           console.error(
@@ -385,7 +440,8 @@ export default function ContentPage({ assocName = "الجمعية" }: Props) {
             dbErr instanceof Error ? dbErr.message : dbErr,
           );
           persist(next, prompt, currentId);
-          markStep(2, "warn", `فشل الحفظ - ${dbErr instanceof Error ? dbErr.message : "خطأ"}`);
+          writePendingSync({ id: currentId as number, content: next, prompt });
+          markStep(2, "warn", `فشل الحفظ - سيُعاد المحاولة تلقائياً`);
         }
       } else {
         persist(next, prompt, null);
@@ -417,7 +473,75 @@ export default function ContentPage({ assocName = "الجمعية" }: Props) {
     }
   }
 
-  // ── Generate image ─────────────────────────────────────────
+  // ── Watch an image-generation job to completion ─────────────
+  // Shared by genImage() (job just started) and the resume-on-mount effect
+  // below (job was already running before this page loaded). Assumes
+  // `initSteps` was already called with the image step second-to-last and
+  // the DB-save step last.
+  async function watchImageJob(jobId: string, contentIdForRecord: number) {
+    const onImgStep = (status: StepStatus, detail: string) => {
+      setSteps((prev) =>
+        prev.map((s, i) => (i === prev.length - 2 ? { ...s, status, detail } : s)),
+      );
+    };
+    try {
+      const job = await pollImageJob(jobId, onImgStep);
+      if (job.status === "failed") {
+        throw new Error(job.error_message ?? "فشل توليد الصورة");
+      }
+      // The Edge Function already wrote the image into content_generations —
+      // pull the fresh row so `content`/`images` pick it up (see the
+      // Supabase-reconciliation effect above).
+      setSteps((prev) => {
+        const dbIdx = prev.length - 1;
+        return prev.map((s, i) =>
+          i === dbIdx ? { ...s, status: "loading", detail: "جاري تحديث الصفحة..." } : s,
+        );
+      });
+      await qc.invalidateQueries({ queryKey: contentKey });
+      setSteps((prev) => {
+        const dbIdx = prev.length - 1;
+        return prev.map((s, i) =>
+          i === dbIdx ? { ...s, status: "ok", detail: `السجل #${contentIdForRecord}` } : s,
+        );
+      });
+      toast.success("تم توليد الصورة وحفظها!");
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "خطأ في الصورة";
+      setSteps((prev) =>
+        prev.map((s) => (s.status === "loading" ? { ...s, status: "error", detail: msg } : s)),
+      );
+      toast.error(msg);
+    } finally {
+      setImgLoading(null);
+    }
+  }
+
+  // ── Resume an in-progress image job after a reload/remount ──
+  // The Edge Function keeps generating server-side even if this page was
+  // closed mid-generation. On return, look for a queued/processing job for
+  // the active content row so the button shows real progress instead of
+  // sitting idle while the image is still on its way.
+  useEffect(() => {
+    if (!activeId || activeId <= 0) return;
+    let cancelled = false;
+    (async () => {
+      const job = await fetchActiveImageJob(activeId).catch(() => null);
+      if (!job || cancelled) return;
+      setImgLoading(job.tab as Tab);
+      initSteps(["توليد الصورة", "حفظ في السجل"]);
+      await watchImageJob(job.id, activeId);
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeId]);
+
+  // ── Generate image ────────────────────────────────────────
+  // Runs on a Supabase Edge Function (see supabase/functions/generate-image):
+  // the browser only starts the job and polls its status, so the generation
+  // keeps running server-side even if this tab reloads or is closed.
   async function genImage() {
     if (tab === "logo") return;
     const tabKey: ContentKey = tab; // narrowed: tab is not "logo" here
@@ -427,6 +551,11 @@ export default function ContentPage({ assocName = "الجمعية" }: Props) {
       toast.error("لا يوجد وصف بصري — ولّد المحتوى النصي أولاً");
       return;
     }
+    if (!activeId || activeId <= 0) {
+      toast.error("يجب حفظ المحتوى في قاعدة البيانات أولاً");
+      return;
+    }
+    const contentId = activeId;
 
     const stepLabels =
       (openaiFileId || pdfUrl) && !brandContext
@@ -437,16 +566,6 @@ export default function ContentPage({ assocName = "الجمعية" }: Props) {
     setImgLoading(tab);
 
     try {
-      // Wake up Supabase before long AI call
-      // Wake up Supabase before long AI call (PromiseLike — use two-arg then, no .catch)
-      void supabase
-        .from("content_generations")
-        .select("id")
-        .limit(1)
-        .then(
-          () => {},
-          () => {},
-        );
       advanceStep(0, "الوصف جاهز");
 
       let activeBrand = brandContext;
@@ -468,73 +587,21 @@ export default function ContentPage({ assocName = "الجمعية" }: Props) {
         );
       }
 
-      const imgStepIdx = stepLabels.length - 2;
-      const { url, base64 } = await callDalle(
-        desc,
+      const { jobId } = await requestImageGeneration({
+        contentId,
+        tab: tabKey,
+        visualDesc: desc,
         assocName,
-        (status, detail) => {
-          setSteps((prev) => prev.map((s, i) => (i === imgStepIdx ? { ...s, status, detail } : s)));
-        },
-        activeBrand,
-        activeId && activeId > 0
-          ? async (b64) => {
-              const interim: GeneratedContent = {
-                ...content,
-                [tabKey]: { ...content[tabKey], imageUrl: "", imageBase64: b64 },
-              };
-              await updateGen.mutateAsync({ id: activeId as number, content: interim });
-              setContent(interim);
-            }
-          : undefined,
-      );
-
-      const uploadedToCloud = !!url;
-      console.log("✅ image generated — cloud:", uploadedToCloud, "url:", url?.slice(0, 60));
-
-      // If storage upload failed, display from base64 but don't store data URL in DB
-      const displaySrc = url || (base64 ? `data:image/png;base64,${base64}` : "");
-      const next: GeneratedContent = {
-        ...content,
-        [tabKey]: {
-          ...content[tabKey],
-          imageUrl: uploadedToCloud ? url : "",
-          imageBase64: uploadedToCloud ? "" : base64 || "", // clear b64 once cloud URL exists
-        },
-      };
-      setContent(next);
-      if (displaySrc) setImages((prev) => ({ ...prev, [tab]: displaySrc }));
-      advanceStep(imgStepIdx, uploadedToCloud ? "تم الرفع" : "محلي فقط — التحميل فشل");
-
-      const dbStepIdx = imgStepIdx + 1;
-      if (activeId && activeId > 0) {
-        try {
-          await updateGen.mutateAsync({ id: activeId as number, content: next });
-          persist(next, prompt, activeId);
-          markStep(
-            dbStepIdx,
-            uploadedToCloud ? "ok" : "warn",
-            uploadedToCloud ? `السجل #${activeId}` : "الصورة b64 محلياً — أعد التوليد لرفعها",
-          );
-        } catch (dbErr) {
-          console.warn("DB Update failed/timeout on genImage", dbErr);
-          persist(next, prompt, activeId);
-          markStep(dbStepIdx, "warn", "فشل الحفظ في DB — محفوظ محلياً");
-        }
-      } else {
-        persist(next, prompt, null);
-        markStep(dbStepIdx, "warn", "محفوظة محلياً فقط");
-      }
-
-      toast.success(
-        uploadedToCloud ? "تم توليد الصورة وحفظها!" : "تم التوليد — الصورة مؤقتة (فشل الرفع)",
-      );
+        brandContext: activeBrand,
+        requestId: crypto.randomUUID(),
+      });
+      await watchImageJob(jobId, contentId);
     } catch (e) {
       const msg = e instanceof Error ? e.message : "خطأ في الصورة";
       setSteps((prev) =>
         prev.map((s) => (s.status === "loading" ? { ...s, status: "error", detail: msg } : s)),
       );
       toast.error(msg);
-    } finally {
       setImgLoading(null);
     }
   }
@@ -581,17 +648,25 @@ export default function ContentPage({ assocName = "الجمعية" }: Props) {
         video: { ...currentContent.video, audioUrl },
       };
       console.log("[TTS] saving to DB, recordId:", recordId);
+      let dbOk = false;
       try {
         const mutP = updateGen.mutateAsync({ id: recordId, content: next });
         mutP.catch(() => {});
         await raceTimeout(mutP, 8000);
         console.log("[TTS] DB save ok");
+        dbOk = true;
       } catch (dbErr) {
         console.error("[TTS] DB save failed:", dbErr);
       }
       setContent(next);
       persist(next, prompt, recordId);
-      toast.success("تم توليد الصوت وحفظه! 🔊");
+      if (dbOk) {
+        clearPendingSync(recordId);
+        toast.success("تم توليد الصوت وحفظه! 🔊");
+      } else {
+        writePendingSync({ id: recordId, content: next, prompt });
+        toast.success("تم توليد الصوت — محفوظ محلياً وسيُحفظ في قاعدة البيانات تلقائياً");
+      }
     } catch (e) {
       console.error("[TTS] failed:", e instanceof Error ? e.message : e);
       toast.error("فشل توليد الصوت — تحقق من الـ console");
@@ -956,13 +1031,20 @@ export default function ContentPage({ assocName = "الجمعية" }: Props) {
           ...content,
           video: { ...content.video, videoUrl },
         };
+        // Keep the finished (already-uploaded) video locally no matter what
+        // happens next — a DB hiccup here must never lose a render that
+        // already succeeded.
+        setContent(next);
+        persist(next, prompt, activeId);
         try {
-          await updateGen.mutateAsync({ id: activeId, content: next });
-          setContent(next);
-          persist(next, prompt, activeId);
+          const mutP = updateGen.mutateAsync({ id: activeId, content: next });
+          mutP.catch(() => {});
+          await raceTimeout(mutP, 8000);
+          clearPendingSync(activeId);
           markStep(2, "ok", `#${activeId}`);
         } catch {
-          markStep(2, "warn", "فشل الحفظ في DB");
+          writePendingSync({ id: activeId, content: next, prompt });
+          markStep(2, "warn", "فشل الحفظ في DB — محفوظ محلياً وسيُعاد المحاولة تلقائياً");
         }
       } else {
         markStep(2, "warn", "لا رابط للحفظ");
@@ -1087,7 +1169,14 @@ export default function ContentPage({ assocName = "الجمعية" }: Props) {
               ✨
             </div>
             <div style={{ flex: 1 }}>
-              <div style={{ fontSize: ".92rem", fontWeight: 800, color: "#0f172a", letterSpacing: "-0.01em" }}>
+              <div
+                style={{
+                  fontSize: ".92rem",
+                  fontWeight: 800,
+                  color: "#0f172a",
+                  letterSpacing: "-0.01em",
+                }}
+              >
                 استوديو المحتوى الذكي
               </div>
               <div

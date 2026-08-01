@@ -1,6 +1,5 @@
 import { FileText, Paperclip, Sparkles, Lightbulb, Pencil, Eye, TriangleAlert } from "lucide-react";
-import { AI_ANALYSIS } from "../../data";
-import { analysisOrFallback, type AnalysisResult } from "./constants";
+import { type AnalysisResult } from "./constants";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -9,7 +8,8 @@ interface AnalysisPanelProps {
   savedName: string;
   savedDesc: string;
   pdfUrl: string | null;
-  aiResult: AnalysisResult | null;
+  /** Only rendered by the parent once a real AI result exists — never a placeholder. */
+  aiResult: AnalysisResult;
   onEdit: () => void;
 }
 
@@ -52,8 +52,6 @@ export default function AnalysisPanel({
   aiResult,
   onEdit,
 }: AnalysisPanelProps) {
-  const result = analysisOrFallback(aiResult);
-
   return (
     <>
       {/* Description card */}
@@ -108,14 +106,18 @@ export default function AnalysisPanel({
             <div className="mb-1.5 text-xs font-bold uppercase tracking-wider text-primary">
               ✦ ملخص تلقائي
             </div>
-            <div className="text-sm leading-7 text-foreground/80">{result.summary}</div>
+            <div className="text-sm leading-7 text-foreground/80">{aiResult.summary}</div>
           </div>
         </CardContent>
       </Card>
 
       {/* Ideas & Pain Points */}
       <Card>
-        <SectionHeader icon={Lightbulb} title="أفكار وتحديات تسويقية" subtitle="توصيات AI لتحسين الحضور الإعلامي" />
+        <SectionHeader
+          icon={Lightbulb}
+          title="أفكار وتحديات تسويقية"
+          subtitle="توصيات AI لتحسين الحضور الإعلامي"
+        />
         <CardContent className="grid grid-cols-1 gap-3 pt-4 md:grid-cols-2">
           <div className="overflow-hidden rounded-xl border">
             <div className="flex items-center gap-2 border-b bg-gradient-to-br from-secondary to-secondary/60 px-3.5 py-2.5">
@@ -123,7 +125,7 @@ export default function AnalysisPanel({
               <span className="text-sm font-bold text-foreground">أفكار للمحتوى التسويقي</span>
             </div>
             <div className="px-3.5 py-2.5">
-              {(aiResult?.ideas ?? AI_ANALYSIS.ideas).map((idea, i, arr) => (
+              {aiResult.ideas.map((idea, i, arr) => (
                 <div
                   key={i}
                   className={cn(
@@ -144,7 +146,7 @@ export default function AnalysisPanel({
               <span className="text-sm font-bold text-foreground">تحديات ونقاط ضعف إعلامية</span>
             </div>
             <div className="px-3.5 py-2.5">
-              {(aiResult?.painPoints ?? AI_ANALYSIS.painPoints).map((pt, i, arr) => (
+              {aiResult.painPoints.map((pt, i, arr) => (
                 <div
                   key={i}
                   className={cn(

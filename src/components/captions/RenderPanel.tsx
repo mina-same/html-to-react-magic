@@ -40,7 +40,9 @@ export function RenderPanel({ project }: Props) {
         // ignore transient poll errors
       }
     }, 2000);
-    return () => { if (pollRef.current) clearInterval(pollRef.current); };
+    return () => {
+      if (pollRef.current) clearInterval(pollRef.current);
+    };
   }, [job?.id, isActive]);
 
   async function handleStartRender() {
@@ -63,29 +65,41 @@ export function RenderPanel({ project }: Props) {
   }
 
   return (
-    <div className="p-4 space-y-4" dir="rtl">
-      <h3 className="font-semibold text-sm">التصدير والتنزيل</h3>
+    <div className="rounded-2xl border bg-card p-4 space-y-3.5 shadow-sm" dir="rtl">
+      <div className="flex items-center gap-2">
+        <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-gold/15 text-gold">
+          <Film className="h-3.5 w-3.5" />
+        </div>
+        <h3 className="font-bold text-sm">التصدير والتنزيل</h3>
+      </div>
 
       {/* Status */}
       {job && (
         <div className="space-y-2">
           {isActive && (
             <>
-              <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                <Loader2 className="h-4 w-4 animate-spin" />
-                {job.status === "queued" ? "في قائمة الانتظار…" : `جاري التصدير ${Math.round(job.progress * 100)}%`}
+              <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
+                <span className="flex items-center gap-1.5">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
+                  {job.status === "queued" ? "في قائمة الانتظار…" : "جاري التصدير"}
+                </span>
+                {job.status !== "queued" && (
+                  <span className="tabular-nums text-foreground">
+                    {Math.round(job.progress * 100)}%
+                  </span>
+                )}
               </div>
-              <Progress value={job.progress * 100} />
+              <Progress value={job.progress * 100} className="h-2 bg-primary/10" />
             </>
           )}
           {isComplete && (
-            <div className="flex items-center gap-2 text-sm text-green-600">
+            <div className="flex items-center gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-700">
               <CheckCircle2 className="h-4 w-4" />
               اكتمل التصدير
             </div>
           )}
           {job.status === "failed" && (
-            <div className="flex items-start gap-2 text-sm text-destructive">
+            <div className="flex items-start gap-2 rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
               <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
               <span>{job.error ?? "فشل التصدير"}</span>
             </div>
@@ -107,12 +121,16 @@ export function RenderPanel({ project }: Props) {
           <Button
             onClick={handleStartRender}
             disabled={starting}
-            className="w-full"
+            className="w-full rounded-full shadow-sm bg-gradient-to-r from-primary to-green-mid hover:opacity-90"
           >
             {starting ? (
-              <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> جاري البدء…</>
+              <>
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" /> جاري البدء…
+              </>
             ) : (
-              <><Film className="mr-2 h-4 w-4" /> تصدير MP4</>
+              <>
+                <Film className="mr-2 h-4 w-4" /> تصدير MP4
+              </>
             )}
           </Button>
         )}
@@ -120,7 +138,7 @@ export function RenderPanel({ project }: Props) {
         {isComplete && (
           <Button
             onClick={() => downloadFile(getVideoDownloadUrl(project.id))}
-            className="w-full"
+            className="w-full rounded-full shadow-sm bg-gradient-to-r from-primary to-green-mid hover:opacity-90"
           >
             <Download className="mr-2 h-4 w-4" />
             تنزيل MP4
@@ -130,18 +148,13 @@ export function RenderPanel({ project }: Props) {
         <Button
           variant="outline"
           onClick={() => downloadFile(getSRTDownloadUrl(project.id))}
-          className="w-full"
+          className="w-full rounded-full"
           disabled={project.captions.length === 0}
         >
           <Download className="mr-2 h-4 w-4" />
           تصدير SRT
         </Button>
       </div>
-
-      <p className="text-xs text-muted-foreground">
-        يستخدم التصدير أداة Remotion CLI. قد تستغرق أول عملية تصدير بضع دقائق.
-        تصدير SRT فوري.
-      </p>
     </div>
   );
 }

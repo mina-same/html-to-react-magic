@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+import { Type, Palette as PaletteIcon, PenTool, MoveVertical, Wand2, Rows3 } from "lucide-react";
 import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
@@ -10,13 +12,8 @@ import {
 } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import type { CaptionStyle, CaptionGrouping } from "@/types/captions";
-import {
-  FONT_OPTIONS,
-  STYLE_PRESETS,
-  GROUPING_PRESETS,
-} from "@/types/captions";
+import { FONT_OPTIONS, STYLE_PRESETS, GROUPING_PRESETS } from "@/types/captions";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Separator } from "@/components/ui/separator";
 
 type Props = {
   style: CaptionStyle;
@@ -30,6 +27,28 @@ const GROUPING_LABELS: Record<"fast" | "balanced" | "readable", string> = {
   balanced: "متوازن",
   readable: "سهل القراءة",
 };
+
+function SectionCard({
+  icon: Icon,
+  title,
+  children,
+}: {
+  icon: typeof Type;
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <section className="space-y-3 rounded-2xl border bg-card p-3.5 shadow-sm">
+      <div className="flex items-center gap-2">
+        <div className="flex h-6 w-6 items-center justify-center rounded-md bg-primary/10 text-primary">
+          <Icon className="h-3.5 w-3.5" />
+        </div>
+        <Label className="text-xs font-bold text-foreground">{title}</Label>
+      </div>
+      {children}
+    </section>
+  );
+}
 
 export function CaptionStylePanel({ style, grouping, onStyleChange, onGroupingChange }: Props) {
   function updateStyle(patch: Partial<CaptionStyle>) {
@@ -46,30 +65,55 @@ export function CaptionStylePanel({ style, grouping, onStyleChange, onGroupingCh
 
   return (
     <ScrollArea className="h-full">
-      <div className="p-4 space-y-5 text-sm">
-        {/* ─── Visual presets ─────────────────────────────────────── */}
-        <section>
-          <Label className="text-xs uppercase tracking-wide text-muted-foreground">أنماط جاهزة</Label>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {STYLE_PRESETS.map((p) => (
-              <Button
-                key={p.name}
-                variant="outline"
-                size="sm"
-                className="h-7 text-xs"
-                onClick={() => applyPreset(p)}
-              >
-                {p.name}
-              </Button>
-            ))}
+      <div className="p-4 space-y-3 text-sm">
+        {/* ─── Visual presets — live mini previews, not plain labels ─── */}
+        <section className="space-y-2.5 rounded-2xl border bg-gradient-to-b from-muted/40 to-transparent p-3.5">
+          <div className="flex items-center gap-2">
+            <div className="flex h-6 w-6 items-center justify-center rounded-md bg-gold/15 text-gold">
+              <Wand2 className="h-3.5 w-3.5" />
+            </div>
+            <Label className="text-xs font-bold text-foreground">أنماط جاهزة</Label>
+          </div>
+          <div className="grid grid-cols-3 gap-2">
+            {STYLE_PRESETS.map((p) => {
+              const s = p.style;
+              const bgOpacity = s.backgroundOpacity ?? 0;
+              return (
+                <button
+                  key={p.name}
+                  type="button"
+                  onClick={() => applyPreset(p)}
+                  className="group flex flex-col items-center gap-1.5 rounded-xl border border-transparent bg-card p-1.5 shadow-sm transition-all hover:-translate-y-0.5 hover:border-primary hover:shadow-md"
+                >
+                  <div className="flex h-14 w-full items-center justify-center overflow-hidden rounded-lg bg-black">
+                    <span
+                      className="px-1.5 py-0.5 text-[13px] font-bold leading-none"
+                      style={{
+                        fontFamily: s.fontFamily,
+                        color: s.textColor ?? "#fff",
+                        textTransform: s.textTransform,
+                        backgroundColor: `${s.backgroundColor ?? "#000000"}${Math.round(
+                          bgOpacity * 255,
+                        )
+                          .toString(16)
+                          .padStart(2, "0")}`,
+                        textShadow: s.shadowEnabled ? "0 1px 4px rgba(0,0,0,0.9)" : undefined,
+                      }}
+                    >
+                      كل <span style={{ color: s.activeWordColor ?? "#fff" }}>ليلة</span>
+                    </span>
+                  </div>
+                  <span className="text-[10px] font-medium text-muted-foreground group-hover:text-foreground">
+                    {p.name}
+                  </span>
+                </button>
+              );
+            })}
           </div>
         </section>
 
-        <Separator />
-
         {/* ─── Font ───────────────────────────────────────────────── */}
-        <section className="space-y-3">
-          <Label className="text-xs uppercase tracking-wide text-muted-foreground">الخط</Label>
+        <SectionCard icon={Type} title="الخط">
           <div>
             <Label className="text-xs text-muted-foreground">نوع الخط</Label>
             <Select value={style.fontFamily} onValueChange={(v) => updateStyle({ fontFamily: v })}>
@@ -129,13 +173,10 @@ export function CaptionStylePanel({ style, grouping, onStyleChange, onGroupingCh
               onValueChange={([v]) => updateStyle({ wordSpacing: v })}
             />
           </div>
-        </section>
-
-        <Separator />
+        </SectionCard>
 
         {/* ─── Colors ─────────────────────────────────────────────── */}
-        <section className="space-y-3">
-          <Label className="text-xs uppercase tracking-wide text-muted-foreground">الألوان</Label>
+        <SectionCard icon={PaletteIcon} title="الألوان">
           <ColorRow
             label="لون النص"
             value={style.textColor}
@@ -164,15 +205,10 @@ export function CaptionStylePanel({ style, grouping, onStyleChange, onGroupingCh
               onValueChange={([v]) => updateStyle({ backgroundOpacity: v })}
             />
           </div>
-        </section>
-
-        <Separator />
+        </SectionCard>
 
         {/* ─── Stroke & shadow ────────────────────────────────────── */}
-        <section className="space-y-3">
-          <Label className="text-xs uppercase tracking-wide text-muted-foreground">
-            الحدود والظل
-          </Label>
+        <SectionCard icon={PenTool} title="الحدود والظل">
           <ColorRow
             label="لون الحدود"
             value={style.strokeColor}
@@ -198,15 +234,10 @@ export function CaptionStylePanel({ style, grouping, onStyleChange, onGroupingCh
               onCheckedChange={(v) => updateStyle({ shadowEnabled: v })}
             />
           </div>
-        </section>
-
-        <Separator />
+        </SectionCard>
 
         {/* ─── Position & alignment ────────────────────────────────── */}
-        <section className="space-y-3">
-          <Label className="text-xs uppercase tracking-wide text-muted-foreground">
-            الموضع
-          </Label>
+        <SectionCard icon={MoveVertical} title="الموضع">
           <div>
             <Label className="text-xs text-muted-foreground">
               الموضع الرأسي: {style.verticalPosition}%
@@ -221,9 +252,7 @@ export function CaptionStylePanel({ style, grouping, onStyleChange, onGroupingCh
             />
           </div>
           <div>
-            <Label className="text-xs text-muted-foreground">
-              أقصى عرض: {style.maxWidth}%
-            </Label>
+            <Label className="text-xs text-muted-foreground">أقصى عرض: {style.maxWidth}%</Label>
             <Slider
               className="mt-1"
               min={40}
@@ -237,9 +266,7 @@ export function CaptionStylePanel({ style, grouping, onStyleChange, onGroupingCh
             <Label className="text-xs text-muted-foreground">محاذاة النص</Label>
             <Select
               value={style.textAlign}
-              onValueChange={(v) =>
-                updateStyle({ textAlign: v as CaptionStyle["textAlign"] })
-              }
+              onValueChange={(v) => updateStyle({ textAlign: v as CaptionStyle["textAlign"] })}
             >
               <SelectTrigger className="mt-1 h-8 text-xs">
                 <SelectValue />
@@ -251,15 +278,10 @@ export function CaptionStylePanel({ style, grouping, onStyleChange, onGroupingCh
               </SelectContent>
             </Select>
           </div>
-        </section>
-
-        <Separator />
+        </SectionCard>
 
         {/* ─── Animation & direction ──────────────────────────────── */}
-        <section className="space-y-3">
-          <Label className="text-xs uppercase tracking-wide text-muted-foreground">
-            الحركة
-          </Label>
+        <SectionCard icon={Wand2} title="الحركة">
           <div>
             <Label className="text-xs text-muted-foreground">حركة الكلمات</Label>
             <Select
@@ -308,29 +330,26 @@ export function CaptionStylePanel({ style, grouping, onStyleChange, onGroupingCh
               </SelectContent>
             </Select>
           </div>
-        </section>
-
-        <Separator />
+        </SectionCard>
 
         {/* ─── Grouping preset ────────────────────────────────────── */}
-        <section>
-          <Label className="text-xs uppercase tracking-wide text-muted-foreground">
-            تجميع الترجمة
-          </Label>
-          <div className="mt-2 flex gap-2">
+        <SectionCard icon={Rows3} title="تجميع الترجمة">
+          <div className="flex gap-2">
             {(["fast", "balanced", "readable"] as const).map((p) => (
               <Button
                 key={p}
                 variant={grouping.preset === p ? "default" : "outline"}
                 size="sm"
-                className="h-7 text-xs flex-1"
+                className={`h-7 flex-1 rounded-full text-xs ${
+                  grouping.preset === p ? "bg-gradient-to-r from-primary to-green-mid" : ""
+                }`}
                 onClick={() => applyGroupingPreset(p)}
               >
                 {GROUPING_LABELS[p]}
               </Button>
             ))}
           </div>
-        </section>
+        </SectionCard>
       </div>
     </ScrollArea>
   );
@@ -340,24 +359,33 @@ export function ColorRow({
   label,
   value,
   onChange,
+  compact = false,
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
+  /** Swatch-only, no label — for embedding inside another row (e.g. a role card). */
+  compact?: boolean;
 }) {
+  const swatch = (
+    <div className="flex items-center gap-2 rounded-full bg-muted/60 py-1 pe-2.5 ps-1">
+      <input
+        type="color"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="h-6 w-6 cursor-pointer rounded-full border-0 p-0 bg-transparent ring-1 ring-black/10"
+        style={{ appearance: "none" }}
+      />
+      <span className="font-mono text-xs text-muted-foreground">{value}</span>
+    </div>
+  );
+
+  if (compact) return swatch;
+
   return (
     <div className="flex items-center justify-between">
       <Label className="text-xs text-muted-foreground">{label}</Label>
-      <div className="flex items-center gap-2">
-        <span className="text-xs font-mono text-muted-foreground">{value}</span>
-        <input
-          type="color"
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          className="h-6 w-6 cursor-pointer rounded border-0 p-0 bg-transparent"
-          style={{ appearance: "none" }}
-        />
-      </div>
+      {swatch}
     </div>
   );
 }

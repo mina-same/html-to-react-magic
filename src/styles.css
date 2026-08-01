@@ -320,4 +320,11 @@
   .font-arabic {
     font-family: "Tajawal", "Cairo", sans-serif;
   }
+  /* Dot-grid "canvas mat" backdrop for the caption editor's video stage —
+     the studio-canvas cue (Figma/Canva board) that separates it from a plain form. */
+  .canvas-mat {
+    background-color: var(--color-muted);
+    background-image: radial-gradient(circle, var(--color-border) 1.2px, transparent 1.2px);
+    background-size: 20px 20px;
+  }
 }

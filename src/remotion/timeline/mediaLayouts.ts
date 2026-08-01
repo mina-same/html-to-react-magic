@@ -132,10 +132,12 @@ export function resolveMediaBox(geometry: MediaGeometry, scale: number): MediaBo
       };
 
     case "split":
-      // The overlay takes the right half; `TimelineVideo` shrinks the source
-      // into the left half to match.
+      // The overlay takes the top half; `TimelineVideo` shrinks the source
+      // into the bottom half to match. Stacked top/bottom (not side-by-side)
+      // because every composition this engine renders is vertical (9:16) —
+      // a left/right split would leave each half too narrow to read.
       return {
-        container: { position: "absolute", top: 0, bottom: 0, right: 0, width: "50%" },
+        container: { position: "absolute", top: 0, left: 0, right: 0, height: "50%" },
         media: { width: "100%", height: "100%", objectFit: "cover" },
       };
 

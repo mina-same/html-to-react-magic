@@ -1,19 +1,22 @@
-import { Loader2, Sparkles, TriangleAlert, Check, X } from "lucide-react";
+import { Loader2, Sparkles, TriangleAlert, Check, X, RotateCw } from "lucide-react";
 import { type LogEntry } from "./constants";
 import { Card } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 interface ProgressStepsProps {
   analyzing: boolean;
   logs: LogEntry[];
+  /** Re-runs the same analysis (file/description already in state) after a failure. */
+  onRetry?: () => void;
 }
 
 /**
  * The live "analysis in progress" card — header with a spinner / status icon
  * and a progress bar, plus the step list with per-step status icons.
  */
-export default function ProgressSteps({ analyzing, logs }: ProgressStepsProps) {
+export default function ProgressSteps({ analyzing, logs, onRetry }: ProgressStepsProps) {
   if (!analyzing && logs.length === 0) return null;
 
   const doneCount = logs.filter((l) => l.status === "done").length;
@@ -44,10 +47,22 @@ export default function ProgressSteps({ analyzing, logs }: ProgressStepsProps) {
             {doneCount} / {logs.length} خطوات مكتملة
           </div>
         </div>
-        {logs.length > 0 && (
-          <div className="mr-auto w-32">
-            <Progress value={(doneCount / logs.length) * 100} className="h-[5px]" />
-          </div>
+        {hasError && !analyzing && onRetry ? (
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={onRetry}
+            className="mr-auto gap-1.5 border-destructive/30 text-xs text-destructive hover:bg-destructive/10"
+          >
+            <RotateCw className="h-3 w-3" />
+            إعادة المحاولة
+          </Button>
+        ) : (
+          logs.length > 0 && (
+            <div className="mr-auto w-32">
+              <Progress value={(doneCount / logs.length) * 100} className="h-[5px]" />
+            </div>
+          )
         )}
       </div>
 

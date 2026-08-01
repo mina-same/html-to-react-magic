@@ -294,13 +294,15 @@ export default function ProfilePage({ onAnalysisComplete, onNavigate }: Props) {
     return <LoadingState label="جاري تحميل بيانات الجمعية..." />;
   }
   if (profileQuery.isError) {
-    return <ErrorState message="تعذّر تحميل بيانات الجمعية" onRetry={() => profileQuery.refetch()} />;
+    return (
+      <ErrorState message="تعذّر تحميل بيانات الجمعية" onRetry={() => profileQuery.refetch()} />
+    );
   }
 
   return (
     <div>
       {/* Saved profile view — shown when AI analysis exists and not re-editing */}
-      {hasAnalysis && !editing && (
+      {!editing && aiResult && (
         <>
           <AnalysisPanel
             savedName={savedName}
@@ -365,7 +367,7 @@ export default function ProfilePage({ onAnalysisComplete, onNavigate }: Props) {
       )}
 
       {/* Progress steps */}
-      <ProgressSteps analyzing={analyzing} logs={logs} />
+      <ProgressSteps analyzing={analyzing} logs={logs} onRetry={analyzeProfile} />
 
       {/* Empty hint */}
       {!analyzing && !hasAnalysis && (

@@ -77,7 +77,7 @@ export function TimelineVideo({ timeline }: TimelineVideoProps) {
         <div
           style={
             splitScreenActive
-              ? { position: "absolute", top: 0, bottom: 0, left: 0, width: "50%" }
+              ? { position: "absolute", bottom: 0, left: 0, right: 0, height: "50%" }
               : { position: "absolute", inset: 0 }
           }
         >
@@ -85,7 +85,14 @@ export function TimelineVideo({ timeline }: TimelineVideoProps) {
             src={sourceVideo.src}
             trimBefore={Math.round(sourceVideo.trimStart * fps)}
             muted={sourceVideo.muted}
-            style={{ width: "100%", height: "100%", objectFit: sourceVideo.fit }}
+            style={{
+              width: "100%",
+              height: "100%",
+              // A halved split-screen pane rarely shares the source's aspect
+              // ratio, so `contain` would letterbox it — `cover` fills the
+              // pane the way the overlay's own half already does.
+              objectFit: splitScreenActive ? "cover" : sourceVideo.fit,
+            }}
           />
         </div>
       )}

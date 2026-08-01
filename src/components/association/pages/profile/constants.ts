@@ -1,5 +1,4 @@
 import type { CSSProperties } from "react";
-import { AI_ANALYSIS } from "../../data";
 import type { AssocProfile, GeneratedContent } from "@/lib/db";
 
 export type { GeneratedContent };
@@ -159,11 +158,6 @@ export function deriveAiResult(profile: AssocProfile | null | undefined): Analys
     };
   }
   return null;
-}
-
-/** Fallback used by the UI when no analysis has been saved yet. */
-export function analysisOrFallback(ai: AnalysisResult | null | undefined): AnalysisResult {
-  return ai ?? (AI_ANALYSIS as AnalysisResult);
 }
 
 export function nowTime(): string {

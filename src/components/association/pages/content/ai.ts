@@ -205,130 +205,96 @@ export async function extractBrandFromPdf(pdfUrl: string, apiKey: string): Promi
   }
 }
 
-export async function callDalle(
-  visualDesc: string,
-  assocName: string,
+// ── Image generation: runs server-side (Supabase Edge Function) ────────────
+// The OpenAI call and the Storage upload happen inside the `generate-image`
+// Edge Function via EdgeRuntime.waitUntil(), so the generation keeps running
+// even if the browser tab reloads or is closed right after the request is
+// sent. This starts the job and returns its id immediately.
+export async function requestImageGeneration(params: {
+  contentId: number;
+  tab: Tab;
+  visualDesc: string;
+  assocName: string;
+  brandContext?: string;
+  requestId: string;
+}): Promise<{ jobId: string; status: string }> {
+  const { data, error } = await supabase.functions.invoke("generate-image", {
+    body: {
+      contentId: params.contentId,
+      tab: params.tab,
+      prompt: params.visualDesc,
+      assocName: params.assocName,
+      brandContext: params.brandContext ?? "",
+      requestId: params.requestId,
+    },
+  });
+  if (error) throw new Error(error.message || "تعذر بدء توليد الصورة");
+  if (!data?.jobId) throw new Error(data?.error || "تعذر بدء توليد الصورة");
+  return { jobId: data.jobId as string, status: data.status as string };
+}
+
+export interface ImageGenerationJob {
+  id: string;
+  status: "queued" | "processing" | "completed" | "failed";
+  content_id: number;
+  tab: Tab;
+  error_message: string | null;
+}
+
+async function fetchImageJob(jobId: string): Promise<ImageGenerationJob | null> {
+  const { data, error } = await supabase
+    .from("image_generation_jobs")
+    .select("id, status, content_id, tab, error_message")
+    .eq("id", jobId)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return data as ImageGenerationJob | null;
+}
+
+/** Latest queued/processing job for a content row, across all its tabs — used to resume progress UI after a reload. */
+export async function fetchActiveImageJob(contentId: number): Promise<ImageGenerationJob | null> {
+  const { data, error } = await supabase
+    .from("image_generation_jobs")
+    .select("id, status, content_id, tab, error_message")
+    .eq("content_id", contentId)
+    .in("status", ["queued", "processing"])
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return data as ImageGenerationJob | null;
+}
+
+/** Poll a job until it reaches a terminal state. The image itself lands in `content_generations` server-side. */
+export async function pollImageJob(
+  jobId: string,
   setImgStep: (s: StepStatus, detail: string) => void,
-  brandContext?: string,
-  onB64Ready?: (base64: string) => Promise<void>,
-): Promise<{ url: string; base64?: string }> {
-  const apiKey = import.meta.env.VITE_OPENAI_API_KEY;
-  if (!apiKey) throw new Error("VITE_OPENAI_API_KEY غير موجود");
-
-  const clean = visualDesc
-    .replace(/[^\x20-\x7E]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 600);
-  const brandNote = brandContext ? ` Brand identity: ${brandContext}.` : "";
-  const prompt = clean
-    ? `Charity organization marketing photo: ${clean}.${brandNote} Professional, warm Gulf atmosphere, no text.`
-    : `Charity organization professional marketing photo.${brandNote} Community, warmth, Gulf region, no text.`;
-
-  console.log("[callDalle] prompt length:", prompt.length, "| prompt:", prompt.slice(0, 120));
-
-  for (const model of ["gpt-image-1", "dall-e-3", "dall-e-2"] as const) {
-    console.log(`[callDalle] trying model: ${model}`);
-    setImgStep("loading", `إرسال الطلب إلى ${model}...`);
-    const res = await fetch("https://api.openai.com/v1/images/generations", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
-      body: JSON.stringify({ model, prompt, n: 1, size: "1024x1024" }),
-    });
-    console.log(`[callDalle] ${model} → status ${res.status}`);
-
-    if (res.ok) {
-      const json = (await res.json()) as {
-        data: { url?: string; b64_json?: string }[];
-        usage?: { total_tokens?: number };
-      };
-      trackAIUsage("image-generation", model, json.usage?.total_tokens ?? 0);
-      const item = json.data[0];
-      console.log(
-        `[callDalle] ${model} success — has b64_json: ${!!item.b64_json}, has url: ${!!item.url}`,
+  { intervalMs = 2000, timeoutMs = 180_000 } = {},
+): Promise<ImageGenerationJob> {
+  const start = Date.now();
+  let lastStatus = "";
+  const labels: Record<ImageGenerationJob["status"], string> = {
+    queued: "بانتظار بدء التوليد على السيرفر...",
+    processing: "جاري توليد الصورة على السيرفر...",
+    completed: "اكتمل التوليد",
+    failed: "فشل التوليد",
+  };
+  for (;;) {
+    const job = await fetchImageJob(jobId);
+    if (!job) throw new Error("تعذر العثور على مهمة التوليد");
+    if (job.status !== lastStatus) {
+      lastStatus = job.status;
+      const uiStatus: StepStatus =
+        job.status === "failed" ? "error" : job.status === "completed" ? "ok" : "loading";
+      setImgStep(
+        uiStatus,
+        job.status === "failed" ? (job.error_message ?? labels.failed) : labels[job.status],
       );
-
-      let finalUrl = item.url || "";
-      const finalBase64 = item.b64_json || "";
-
-      if (item.b64_json) {
-        // Save b64 to DB immediately before upload attempt
-        if (onB64Ready) {
-          setImgStep("loading", "حفظ الصورة مؤقتاً في قاعدة البيانات...");
-          await onB64Ready(item.b64_json).catch((e) =>
-            console.warn("[callDalle] onB64Ready failed:", e),
-          );
-        }
-        setImgStep("loading", "جاري رفع الصورة إلى التخزين الدائم...");
-        const blob = await fetch(`data:image/png;base64,${item.b64_json}`).then((r) => r.blob());
-        const safeName = assocName.replace(/[^a-zA-Z0-9]/g, "_").slice(0, 20);
-        const fileName = `generated/${safeName}_${Date.now()}.png`;
-
-        // Retry upload up to 3 times with backoff (Supabase may be cold)
-        let uploaded = false;
-        for (let attempt = 1; attempt <= 3; attempt++) {
-          try {
-            if (attempt > 1) {
-              setImgStep("loading", `إعادة رفع الصورة... (محاولة ${attempt}/3)`);
-              await new Promise((r) => setTimeout(r, attempt * 1500));
-            }
-            const { error } = await supabase.storage
-              .from("images")
-              .upload(fileName, blob, { contentType: "image/png" });
-            if (!error) {
-              const {
-                data: { publicUrl },
-              } = supabase.storage.from("images").getPublicUrl(fileName);
-              finalUrl = publicUrl;
-              uploaded = true;
-              console.log("[callDalle] Supabase upload OK →", publicUrl);
-              break;
-            }
-            console.warn(`[callDalle] upload attempt ${attempt} failed:`, error.message);
-          } catch (uploadErr) {
-            console.warn(`[callDalle] upload attempt ${attempt} threw:`, uploadErr);
-          }
-        }
-
-        if (!uploaded) {
-          // Keep finalUrl empty — caller will display from base64 and show warning
-          console.warn("[callDalle] all upload attempts failed — b64 fallback only");
-          finalUrl = "";
-        }
-      }
-
-      console.log(
-        "[callDalle] returning finalUrl type:",
-        finalUrl.startsWith("data:") ? "data URL" : "public URL",
-      );
-      setImgStep("ok", model);
-      return { url: finalUrl, base64: finalBase64 };
     }
-
-    const err = (await res.json().catch(() => ({}))) as {
-      error?: { message?: string; code?: string };
-    };
-    const msg = err.error?.message ?? "";
-    console.error(
-      `[callDalle] ${model} error ${res.status} — code: ${err.error?.code} — msg: ${msg}`,
-    );
-
-    if (
-      msg.includes("does not exist") ||
-      res.status === 404 ||
-      (res.status === 400 && (model === "dall-e-3" || model === "gpt-image-1"))
-    ) {
-      setImgStep("loading", `${model} غير متاح، جاري المحاولة بنموذج آخر...`);
-      continue;
-    }
-
-    if (msg.toLowerCase().includes("billing") || err.error?.code === "insufficient_quota") {
-      throw new Error("رصيد OpenAI غير كافٍ. يرجى إضافة رصيد (Credits) لحسابك.");
-    }
-
-    throw new Error(msg || `خطأ في الصورة (${res.status})`);
+    if (job.status === "completed" || job.status === "failed") return job;
+    if (Date.now() - start > timeoutMs) throw new Error("انتهت مهلة توليد الصورة");
+    await new Promise((r) => setTimeout(r, intervalMs));
   }
-  throw new Error("توليد الصور غير متاح في حسابك (تأكد من إضافة رصيد لمفتاح OpenAI)");
 }
 
 /** Shared keyframes + hover styles injected once by the orchestrator. */

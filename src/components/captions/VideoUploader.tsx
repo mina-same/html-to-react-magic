@@ -1,7 +1,8 @@
 import { useRef, useState, useCallback } from "react";
-import { Upload, Film, X, AlertCircle } from "lucide-react";
+import { Upload, Film, X, AlertCircle, Captions } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { VideoProject } from "@/types/captions";
 import { uploadVideo } from "@/lib/caption-api";
 
@@ -63,21 +64,31 @@ export function VideoUploader({ onUploaded }: Props) {
   }
 
   return (
-    <div className="flex flex-col items-center justify-center min-h-[60vh] p-8" dir="rtl">
-      <div className="w-full max-w-lg">
-        <h1 className="text-2xl font-bold mb-1">محرر ترجمة الفيديو</h1>
-        <p className="text-muted-foreground mb-6 text-sm">
-          ارفع فيديو لتوليد ترجمة نصية بالذكاء الاصطناعي مع توقيت دقيق لكل كلمة.
-        </p>
+    <Card className="overflow-hidden border-brand-border">
+      <CardHeader className="flex-row items-center gap-2.5 space-y-0 border-b py-3.5">
+        <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-secondary text-primary">
+          <Captions className="h-4 w-4" />
+        </div>
+        <div>
+          <CardTitle className="text-sm">فيديو جديد</CardTitle>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            ترجمة نصية بالذكاء الاصطناعي مع توقيت دقيق لكل كلمة
+          </p>
+        </div>
+      </CardHeader>
 
+      <CardContent className="p-5">
         {/* Drop zone */}
         <div
-          className={`relative border-2 border-dashed rounded-xl p-10 text-center cursor-pointer transition-colors ${
+          className={`relative cursor-pointer rounded-xl border-2 border-dashed p-10 text-center transition-colors ${
             dragOver
               ? "border-primary bg-primary/5"
-              : "border-border hover:border-primary/50 hover:bg-muted/30"
+              : "border-brand-border bg-secondary/40 hover:border-primary/50 hover:bg-secondary/60"
           }`}
-          onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragOver(true);
+          }}
           onDragLeave={() => setDragOver(false)}
           onDrop={(e) => {
             e.preventDefault();
@@ -96,16 +107,18 @@ export function VideoUploader({ onUploaded }: Props) {
 
           {selectedFile ? (
             <div className="space-y-3">
-              <Film className="mx-auto h-10 w-10 text-primary" />
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+                <Film className="h-6 w-6" />
+              </div>
               <div>
-                <p className="font-semibold truncate max-w-xs mx-auto">{selectedFile.name}</p>
-                <p className="text-sm text-muted-foreground mt-1">
+                <p className="mx-auto max-w-xs truncate font-semibold">{selectedFile.name}</p>
+                <p className="mt-1 text-sm text-muted-foreground">
                   {formatSize(selectedFile.size)}
                 </p>
               </div>
               <button
                 type="button"
-                className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-sm"
+                className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
                 onClick={(e) => {
                   e.stopPropagation();
                   setSelectedFile(null);
@@ -118,10 +131,12 @@ export function VideoUploader({ onUploaded }: Props) {
             </div>
           ) : (
             <div className="space-y-3">
-              <Upload className="mx-auto h-10 w-10 text-muted-foreground" />
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+                <Upload className="h-6 w-6" />
+              </div>
               <div>
-                <p className="font-medium">اسحب الفيديو وأفلته هنا</p>
-                <p className="text-sm text-muted-foreground mt-1">أو اضغط للاختيار من جهازك</p>
+                <p className="font-semibold">اسحب الفيديو وأفلته هنا</p>
+                <p className="mt-1 text-sm text-muted-foreground">أو اضغط للاختيار من جهازك</p>
               </div>
               <p className="text-xs text-muted-foreground">
                 MP4, MOV, WebM, M4V — بحد أقصى {MAX_MB} ميجابايت
@@ -132,7 +147,7 @@ export function VideoUploader({ onUploaded }: Props) {
 
         {/* Error */}
         {error && (
-          <div className="mt-3 flex items-center gap-2 text-sm text-destructive bg-destructive/10 rounded-lg p-3">
+          <div className="mt-3 flex items-center gap-2 rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
             <AlertCircle className="h-4 w-4 shrink-0" />
             {error}
           </div>
@@ -143,7 +158,7 @@ export function VideoUploader({ onUploaded }: Props) {
           <div className="mt-4 space-y-2">
             <div className="flex justify-between text-sm text-muted-foreground">
               <span>جاري الرفع…</span>
-              <span>{Math.round(progress)}%</span>
+              <span className="tabular-nums">{Math.round(progress)}%</span>
             </div>
             <Progress value={progress} />
           </div>
@@ -155,7 +170,7 @@ export function VideoUploader({ onUploaded }: Props) {
             رفع ومتابعة
           </Button>
         )}
-      </div>
-    </div>
+      </CardContent>
+    </Card>
   );
 }

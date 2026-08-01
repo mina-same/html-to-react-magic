@@ -39,6 +39,46 @@ export const PROMPTS: Record<Tab, string> = {
 export const LS_KEY = "saaid_content_v2";
 export const TEMP_ID = -1;
 
+// ── Pending-sync outbox ──────────────────────────────────────
+// When a Supabase write fails or times out after content/an image was
+// already generated, we keep the result in localStorage instead of
+// dropping it, and retry the write next time the page loads (or the
+// connection comes back). Only one entry at a time — good enough since
+// the record itself already carries the full up-to-date content.
+export const PENDING_SYNC_KEY = "saaid_content_pending_sync";
+
+export interface PendingSync {
+  id: number;
+  content: GeneratedContent;
+  prompt: string;
+}
+
+export function readPendingSync(): PendingSync | null {
+  try {
+    const raw = localStorage.getItem(PENDING_SYNC_KEY);
+    return raw ? (JSON.parse(raw) as PendingSync) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writePendingSync(entry: PendingSync) {
+  try {
+    localStorage.setItem(PENDING_SYNC_KEY, JSON.stringify(entry));
+  } catch {
+    /* storage unavailable — nothing more we can do client-side */
+  }
+}
+
+export function clearPendingSync(id: number) {
+  if (readPendingSync()?.id !== id) return;
+  try {
+    localStorage.removeItem(PENDING_SYNC_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
 // ── Step tracker ─────────────────────────────────────────────
 export type StepStatus = "waiting" | "loading" | "ok" | "warn" | "error";
 export interface Step {

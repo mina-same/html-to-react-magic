@@ -34,7 +34,12 @@ const STATUS_LABELS: Record<string, string> = {
 // missing from this list falls through to the initial setup screen instead of
 // showing progress, which is what happened when "analyzing" and
 // "building-timeline" were added to the server without updating this list.
-const PROCESSING_STEPS = ["extracting-audio", "transcribing", "analyzing", "building-timeline"] as const;
+const PROCESSING_STEPS = [
+  "extracting-audio",
+  "transcribing",
+  "analyzing",
+  "building-timeline",
+] as const;
 
 export function TranscribePanel({ project: initialProject, onReady }: Props) {
   const [project, setProject] = useState(initialProject);
@@ -84,11 +89,18 @@ export function TranscribePanel({ project: initialProject, onReady }: Props) {
 
   if (project.status === "failed") {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] p-8 text-center" dir="rtl">
+      <div
+        className="flex flex-col items-center justify-center min-h-[60vh] p-8 text-center"
+        dir="rtl"
+      >
         <AlertCircle className="h-12 w-12 text-destructive mb-4" />
         <h2 className="text-xl font-semibold mb-2">فشل التفريغ النصي</h2>
         <p className="text-muted-foreground text-sm max-w-sm">{project.error ?? "خطأ غير معروف"}</p>
-        <Button className="mt-6" variant="outline" onClick={() => setProject({ ...project, status: "uploaded" })}>
+        <Button
+          className="mt-6"
+          variant="outline"
+          onClick={() => setProject({ ...project, status: "uploaded" })}
+        >
           حاول مرة أخرى
         </Button>
       </div>
@@ -97,7 +109,10 @@ export function TranscribePanel({ project: initialProject, onReady }: Props) {
 
   if (isProcessing) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] p-8 text-center" dir="rtl">
+      <div
+        className="flex flex-col items-center justify-center min-h-[60vh] p-8 text-center"
+        dir="rtl"
+      >
         <Loader2 className="h-12 w-12 text-primary animate-spin mb-4" />
         <h2 className="text-xl font-semibold mb-2">{STATUS_LABELS[project.status]}</h2>
         <p className="text-muted-foreground text-sm">قد يستغرق هذا دقيقة للفيديوهات الطويلة.</p>

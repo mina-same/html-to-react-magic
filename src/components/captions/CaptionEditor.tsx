@@ -1,5 +1,14 @@
 import { useState, useRef, useCallback, useEffect } from "react";
-import { ArrowLeft, Save, Loader2 } from "lucide-react";
+import {
+  ArrowLeft,
+  Save,
+  Loader2,
+  Captions,
+  Type,
+  Palette as PaletteIcon,
+  Sparkles,
+  CloudCheck,
+} from "lucide-react";
 import { type PlayerRef } from "@remotion/player";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -23,6 +32,7 @@ import { CaptionList } from "./CaptionList";
 import { CaptionStylePanel } from "./CaptionStylePanel";
 import { SpecialWordsPanel } from "./SpecialWordsPanel";
 import { RenderPanel } from "./RenderPanel";
+import { TimelineTrackView } from "./TimelineTrackView";
 import type { WordHighlight } from "./CaptionRow";
 
 type Props = {
@@ -168,14 +178,31 @@ export function CaptionEditor({ initialProject, onBack }: Props) {
     [project.id],
   );
 
-  const handleStyleChange = useCallback(
-    (style: CaptionStyle) => {
-      setProject((p) => ({ ...p, captionStyle: style }));
-      pendingStyleRef.current = style;
-      scheduleAutosave();
-    },
-    [project.id],
-  );
+  const handleStyleChange = useCallback((style: CaptionStyle) => {
+    setProject((p) => ({ ...p, captionStyle: style }));
+    pendingStyleRef.current = style;
+
+    // Once a project has a timeline, the preview and the export both render
+    // from `timeline.style.caption` / the `video_source` event's `fit` —
+    // not from `project.captionStyle` — so style edits have to be mirrored
+    // into the timeline too, or they stop reaching the video entirely.
+    setTimeline((t) => {
+      if (!t) return t;
+      const { videoFit, ...captionFields } = style;
+      const next: TimelineDocument = {
+        ...t,
+        style: {
+          ...t.style,
+          caption: { ...t.style.caption, ...captionFields },
+        },
+        events: t.events.map((e) => (e.type === "video_source" ? { ...e, fit: videoFit } : e)),
+      };
+      pendingTimelineRef.current = next;
+      return next;
+    });
+
+    scheduleAutosave();
+  }, []);
 
   const handleGroupingChange = useCallback(
     (grouping: CaptionGrouping) => {
@@ -225,20 +252,42 @@ export function CaptionEditor({ initialProject, onBack }: Props) {
   return (
     <div className="flex flex-col h-full bg-background" dir="ltr">
       {/* Header */}
-      <header className="flex items-center justify-between px-4 py-3 border-b shrink-0">
-        <div className="flex items-center gap-3">
-          <Button variant="ghost" size="icon" onClick={onBack}>
+      <header className="flex items-center justify-between gap-4 px-4 py-3 border-b shrink-0 bg-card/70 backdrop-blur-sm">
+        <div className="flex min-w-0 items-center gap-3">
+          <Button variant="ghost" size="icon" className="shrink-0 rounded-full" onClick={onBack}>
             <ArrowLeft className="h-4 w-4" />
           </Button>
-          <h1 className="font-semibold text-sm">محرر الترجمة</h1>
-          {saving && (
-            <div className="flex items-center gap-1 text-xs text-muted-foreground">
-              <Loader2 className="h-3 w-3 animate-spin" />
-              جارٍ الحفظ…
+          <div className="flex min-w-0 items-center gap-2.5">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-green-mid text-primary-foreground shadow-sm">
+              <Captions className="h-4.5 w-4.5" />
             </div>
-          )}
+            <div className="min-w-0">
+              <h1 className="truncate font-bold text-sm">محرر الترجمة</h1>
+              <p className="truncate text-[11px] text-muted-foreground tabular-nums">
+                {project.width}×{project.height} · {Math.round(project.durationMs / 1000)}s
+              </p>
+            </div>
+          </div>
+          <div className="hidden sm:flex items-center">
+            {saving ? (
+              <span className="flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-medium text-amber-700">
+                <Loader2 className="h-3 w-3 animate-spin" />
+                جارٍ الحفظ…
+              </span>
+            ) : (
+              <span className="flex items-center gap-1.5 rounded-full bg-secondary px-2.5 py-1 text-[11px] font-medium text-secondary-foreground/70">
+                <CloudCheck className="h-3 w-3" />
+                محفوظ
+              </span>
+            )}
+          </div>
         </div>
-        <Button variant="outline" size="sm" onClick={handleManualSave} disabled={saving}>
+        <Button
+          size="sm"
+          className="shrink-0 rounded-full shadow-sm bg-gradient-to-r from-primary to-green-mid hover:opacity-90"
+          onClick={handleManualSave}
+          disabled={saving}
+        >
           <Save className="mr-1.5 h-3.5 w-3.5" />
           حفظ
         </Button>
@@ -246,31 +295,49 @@ export function CaptionEditor({ initialProject, onBack }: Props) {
 
       {/* Main layout */}
       <div className="flex flex-1 min-h-0 overflow-hidden">
-        {/* Left: Preview */}
-        <div className="flex flex-col gap-4 p-4 border-r shrink-0 overflow-y-auto">
-          <VideoPreview
-            project={project}
-            timeline={timeline}
-            onTimeUpdate={handleTimeUpdate}
-            playerRef={playerRef}
-          />
+        {/* Left: Stage */}
+        <div className="flex w-[22rem] shrink-0 flex-col gap-4 border-r bg-muted/20 p-4 overflow-y-auto">
+          <div className="canvas-mat relative flex flex-1 min-h-[22rem] items-center justify-center rounded-2xl border border-border/70 p-6">
+            <VideoPreview
+              project={project}
+              timeline={timeline}
+              onTimeUpdate={handleTimeUpdate}
+              playerRef={playerRef}
+            />
+          </div>
           <RenderPanel project={project} />
         </div>
 
         {/* Right: Captions + Style */}
         <div className="flex flex-1 min-w-0 flex-col min-h-0">
           <Tabs defaultValue="captions" className="flex flex-col flex-1 min-h-0">
-            <TabsList className="shrink-0 mx-4 mt-3 w-auto self-start">
-              <TabsTrigger value="captions">
-                الترجمات ({project.captions.length})
+            <TabsList className="shrink-0 mx-4 mt-4 w-auto self-start rounded-full bg-muted p-1 h-auto">
+              <TabsTrigger
+                value="captions"
+                className="gap-1.5 rounded-full px-3.5 py-1.5 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-sm"
+              >
+                <Type className="h-3.5 w-3.5" />
+                الترجمات
+                <span className="tabular-nums opacity-70">({project.captions.length})</span>
               </TabsTrigger>
-              <TabsTrigger value="style">التنسيق</TabsTrigger>
-              <TabsTrigger value="special" disabled={!timeline}>
+              <TabsTrigger
+                value="style"
+                className="gap-1.5 rounded-full px-3.5 py-1.5 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-sm"
+              >
+                <PaletteIcon className="h-3.5 w-3.5" />
+                التنسيق
+              </TabsTrigger>
+              <TabsTrigger
+                value="special"
+                disabled={!timeline}
+                className="gap-1.5 rounded-full px-3.5 py-1.5 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-sm"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
                 الكلمات المميزة
               </TabsTrigger>
             </TabsList>
 
-            <TabsContent value="captions" className="flex-1 min-h-0 mt-2 overflow-hidden">
+            <TabsContent value="captions" className="flex-1 min-h-0 mt-3 overflow-hidden">
               <CaptionList
                 captions={project.captions}
                 activeCaptionId={activeCaptionId}
@@ -280,7 +347,7 @@ export function CaptionEditor({ initialProject, onBack }: Props) {
               />
             </TabsContent>
 
-            <TabsContent value="style" className="flex-1 min-h-0 mt-2 overflow-hidden">
+            <TabsContent value="style" className="flex-1 min-h-0 mt-3 overflow-hidden">
               <CaptionStylePanel
                 style={project.captionStyle}
                 grouping={project.captionGrouping}
@@ -289,7 +356,7 @@ export function CaptionEditor({ initialProject, onBack }: Props) {
               />
             </TabsContent>
 
-            <TabsContent value="special" className="flex-1 min-h-0 mt-2 overflow-hidden">
+            <TabsContent value="special" className="flex-1 min-h-0 mt-3 overflow-hidden">
               {timeline && (
                 <SpecialWordsPanel
                   caption={timeline.style.caption}
@@ -301,6 +368,12 @@ export function CaptionEditor({ initialProject, onBack }: Props) {
           </Tabs>
         </div>
       </div>
+
+      {timeline && (
+        <div className="shrink-0 px-4 pt-1 pb-3 overflow-x-auto border-t">
+          <TimelineTrackView timeline={timeline} playerRef={playerRef} onSeek={handleSeek} />
+        </div>
+      )}
     </div>
   );
 }

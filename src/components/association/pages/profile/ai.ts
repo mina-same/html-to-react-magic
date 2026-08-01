@@ -1,5 +1,3 @@
-import { AI_ANALYSIS } from "../../data";
-import { toast } from "sonner";
 import { trackAIUsage } from "@/lib/ai-usage";
 import { AI_SYSTEM_PROMPT, type AnalysisResultWithFileId } from "./constants";
 
@@ -131,9 +129,7 @@ export async function runAIAnalysis(
 ): Promise<AnalysisResultWithFileId> {
   const apiKey = import.meta.env.VITE_OPENAI_API_KEY;
   if (!apiKey) {
-    console.warn("VITE_OPENAI_API_KEY غير موجود، سيتم استخدام بيانات تجريبية");
-    await new Promise((r) => setTimeout(r, 1500));
-    return AI_ANALYSIS as AnalysisResultWithFileId;
+    throw new Error("مفتاح الذكاء الاصطناعي غير مهيأ على الخادم");
   }
 
   try {
@@ -266,11 +262,13 @@ export async function runAIAnalysis(
     return { ...JSON.parse(cleanMsg), _openaiFileId: fileId };
   } catch (err) {
     console.error("AI Analysis error:", err);
-    toast.error(
+    // No placeholder result on failure — the caller shows an error and lets
+    // the user retry with the same file/description instead of silently
+    // saving canned text as if it were a real analysis.
+    throw new Error(
       err instanceof Error && err.message.includes("Quota")
-        ? "تم تجاوز حد الطلبات للذكاء الاصطناعي. سيتم استخدام بيانات تجريبية."
+        ? "تم تجاوز حد الطلبات للذكاء الاصطناعي. يرجى المحاولة لاحقاً."
         : "حدث خطأ أثناء الاتصال بالذكاء الاصطناعي",
     );
-    return AI_ANALYSIS as AnalysisResultWithFileId;
   }
 }

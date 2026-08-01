@@ -34,9 +34,15 @@ export function VideoPreview({ project, timeline, onTimeUpdate, playerRef }: Pro
       onTimeUpdate((detail.frame / project.fps) * 1000);
     };
 
-    player.addEventListener("frameupdate", handler as Parameters<typeof player.addEventListener>[1]);
+    player.addEventListener(
+      "frameupdate",
+      handler as Parameters<typeof player.addEventListener>[1],
+    );
     return () => {
-      player.removeEventListener("frameupdate", handler as Parameters<typeof player.removeEventListener>[1]);
+      player.removeEventListener(
+        "frameupdate",
+        handler as Parameters<typeof player.removeEventListener>[1],
+      );
     };
   }, [ref, onTimeUpdate, project.fps, timeline]);
 
@@ -47,25 +53,34 @@ export function VideoPreview({ project, timeline, onTimeUpdate, playerRef }: Pro
 
   if (timeline === undefined) {
     return (
-      <div className="flex items-center justify-center" style={{ width: Math.min(previewWidth, 360), height: previewHeight }}>
+      <div
+        className="flex items-center justify-center"
+        style={{ width: Math.min(previewWidth, 320), height: previewHeight }}
+      >
         <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col items-center gap-2">
-      <div style={{ width: Math.min(previewWidth, 360), maxWidth: "100%" }}>
+    <div className="flex flex-col items-center gap-2.5">
+      <div
+        className="overflow-hidden rounded-xl shadow-lg ring-1 ring-black/5"
+        style={{ width: Math.min(previewWidth, 320), maxWidth: "100%" }}
+      >
         {timeline ? (
           <Player
             ref={ref}
             component={TimelineVideo}
             inputProps={{ timeline }}
-            durationInFrames={Math.max(1, Math.round(timeline.metadata.duration * timeline.metadata.fps))}
+            durationInFrames={Math.max(
+              1,
+              Math.round(timeline.metadata.duration * timeline.metadata.fps),
+            )}
             fps={timeline.metadata.fps}
             compositionWidth={timeline.metadata.width}
             compositionHeight={timeline.metadata.height}
-            style={{ width: "100%", borderRadius: 8, overflow: "hidden" }}
+            style={{ width: "100%" }}
             controls
             spaceKeyToPlayOrPause
             acknowledgeRemotionLicense
@@ -90,14 +105,17 @@ export function VideoPreview({ project, timeline, onTimeUpdate, playerRef }: Pro
             fps={project.fps}
             compositionWidth={project.width}
             compositionHeight={project.height}
-            style={{ width: "100%", borderRadius: 8, overflow: "hidden" }}
+            style={{ width: "100%" }}
             controls
             spaceKeyToPlayOrPause
             acknowledgeRemotionLicense
           />
         )}
       </div>
-      <p className="text-xs text-muted-foreground" dir="ltr">
+      <p
+        className="flex items-center gap-1 rounded-full bg-card px-2.5 py-1 text-[11px] text-muted-foreground shadow-sm tabular-nums"
+        dir="ltr"
+      >
         {project.width}×{project.height} · {project.fps}fps ·{" "}
         {Math.round(project.durationMs / 1000)}s
       </p>
