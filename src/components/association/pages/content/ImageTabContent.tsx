@@ -157,6 +157,8 @@ interface Props {
   imageSrc: string | undefined;
   activeId: number | null;
   imgLoading: Tab | null;
+  /** Reason the last generation attempt for this tab failed, if any — persists (unlike a toast) until the next attempt or a success. */
+  lastError?: string;
   anyLoading: boolean;
   isThisTabLoading: boolean;
   currentLabel: string;
@@ -172,6 +174,7 @@ export default function ImageTabContent({
   imageSrc,
   activeId,
   imgLoading,
+  lastError,
   anyLoading,
   isThisTabLoading,
   currentLabel,
@@ -246,6 +249,57 @@ export default function ImageTabContent({
           )}
         </button>
 
+        {/* Currently generating: shimmering placeholder (ChatGPT-style), replaces the image area */}
+        {imgLoading === tab && (
+          <div
+            style={{
+              position: "relative",
+              borderRadius: 14,
+              overflow: "hidden",
+              minHeight: 220,
+              background: "linear-gradient(90deg,#f1f5f9 25%,#e2e8f0 50%,#f1f5f9 75%)",
+              backgroundSize: "200% 100%",
+              animation: "cgShimmer 1.6s infinite linear",
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 10,
+              border: "1.5px solid #e8ecef",
+            }}
+          >
+            <span style={{ fontSize: "1.8rem" }}>🎨</span>
+            <span style={{ fontSize: ".82rem", fontWeight: 700, color: "#64748b" }}>
+              جاري توليد الصورة...
+            </span>
+          </div>
+        )}
+
+        {/* Last attempt failed: stays visible (unlike a toast) until retried or it succeeds */}
+        {imgLoading !== tab && !imageSrc && lastError && (
+          <div
+            style={{
+              marginBottom: 10,
+              padding: "10px 14px",
+              borderRadius: 10,
+              background: "#fef2f2",
+              border: "1px solid #fecaca",
+              fontSize: ".78rem",
+              color: "#b91c1c",
+              display: "flex",
+              alignItems: "flex-start",
+              gap: 7,
+              lineHeight: 1.6,
+            }}
+          >
+            <span style={{ flexShrink: 0 }}>❌</span>
+            <span>
+              <span style={{ fontWeight: 700 }}>فشلت آخر محاولة توليد. </span>
+              {lastError} — اضغط "توليد صورة" للمحاولة مجدداً.
+            </span>
+          </div>
+        )}
+
         {/* No image yet: show visual desc hint */}
         {!imageSrc && tabContent.visualDesc && activeId && activeId > 0 && imgLoading !== tab && (
           <div
@@ -268,7 +322,7 @@ export default function ImageTabContent({
         )}
 
         {/* Has image */}
-        {imageSrc && (
+        {imageSrc && imgLoading !== tab && (
           <div>
             {/* b64-only warning */}
             {imageSrc.startsWith("data:") && (

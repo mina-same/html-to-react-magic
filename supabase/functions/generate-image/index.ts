@@ -180,49 +180,73 @@ async function processImageGeneration({
   try {
     let imageBytes: Uint8Array | null = null;
     let usedModel = "";
-    let lastErrMsg = "";
+    // One entry per model actually tried — so a total failure reports what
+    // happened with the *primary* model too, not just whichever was last.
+    const errorsByModel: string[] = [];
 
-    for (const model of MODELS) {
-      const res = await fetch("https://api.openai.com/v1/images/generations", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
-        body: JSON.stringify({ model, prompt: finalPrompt, n: 1, size: pickSize(model, tab) }),
-      });
-
-      if (res.ok) {
-        const data = await res.json();
-        const item = data.data?.[0];
-        if (item?.b64_json) {
-          imageBytes = Uint8Array.from(atob(item.b64_json), (c: string) => c.charCodeAt(0));
-        } else if (item?.url) {
-          const imgRes = await fetch(item.url);
-          imageBytes = new Uint8Array(await imgRes.arrayBuffer());
-        }
-        if (imageBytes) {
-          usedModel = model;
+    modelLoop: for (const model of MODELS) {
+      // Up to 2 retries per model: transient network/5xx blips and rate
+      // limits (429) shouldn't burn the whole fallback chain on their own.
+      let modelErr = "";
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        let res: Response;
+        try {
+          res = await fetch("https://api.openai.com/v1/images/generations", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
+            body: JSON.stringify({ model, prompt: finalPrompt, n: 1, size: pickSize(model, tab) }),
+          });
+        } catch (fetchErr) {
+          modelErr = fetchErr instanceof Error ? fetchErr.message : "network error";
+          if (attempt < 3) {
+            await new Promise((r) => setTimeout(r, 800 * attempt));
+            continue;
+          }
           break;
         }
-        lastErrMsg = "empty response from model";
-        continue;
-      }
 
-      const err = await res
-        .json()
-        .catch(() => ({}) as { error?: { message?: string; code?: string } });
-      const msg = err.error?.message ?? "";
-      lastErrMsg = msg || `HTTP ${res.status}`;
+        if (res.ok) {
+          const data = await res.json();
+          const item = data.data?.[0];
+          if (item?.b64_json) {
+            imageBytes = Uint8Array.from(atob(item.b64_json), (c: string) => c.charCodeAt(0));
+          } else if (item?.url) {
+            const imgRes = await fetch(item.url);
+            imageBytes = new Uint8Array(await imgRes.arrayBuffer());
+          }
+          if (imageBytes) {
+            usedModel = model;
+            break modelLoop;
+          }
+          modelErr = "empty response from model";
+          break;
+        }
 
-      if (msg.toLowerCase().includes("billing") || err.error?.code === "insufficient_quota") {
-        throw new Error("رصيد OpenAI غير كافٍ. يرجى إضافة رصيد لحسابك.");
+        const err = await res
+          .json()
+          .catch(() => ({}) as { error?: { message?: string; code?: string } });
+        const msg = err.error?.message ?? "";
+        modelErr = msg || `HTTP ${res.status}`;
+
+        if (msg.toLowerCase().includes("billing") || err.error?.code === "insufficient_quota") {
+          throw new Error("رصيد OpenAI غير كافٍ. يرجى إضافة رصيد لحسابك.");
+        }
+        // Retry the same model on a transient server-side error or rate
+        // limit, then fall through to the next model either way — a model
+        // being unavailable (400/404), rate-limited (429), or flaking (5xx)
+        // all just mean "try again / try the next one," not "give up."
+        if ((res.status >= 500 || res.status === 429) && attempt < 3) {
+          await new Promise((r) => setTimeout(r, 800 * attempt));
+          continue;
+        }
+        break;
       }
-      // Model unavailable → fall through to the next one in the chain.
-      if (msg.includes("does not exist") || res.status === 404 || res.status === 400) {
-        continue;
-      }
-      throw new Error(msg || `خطأ في الصورة (${res.status})`);
+      errorsByModel.push(`${model}: ${modelErr}`);
     }
 
-    if (!imageBytes) throw new Error(lastErrMsg || "توليد الصور غير متاح في حسابك");
+    if (!imageBytes) {
+      throw new Error(errorsByModel.join(" | ") || "توليد الصور غير متاح في حسابك");
+    }
 
     const safeName = assocName.replace(/[^a-zA-Z0-9]/g, "_").slice(0, 20);
     const path = `generated/${safeName}_${Date.now()}.png`;

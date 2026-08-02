@@ -100,11 +100,10 @@ export function CaptionEventRenderer({
     display: "flex",
     flexWrap: "wrap",
     justifyContent: alignItemsFor(style.textAlign),
-    direction: style.direction === "rtl" ? "rtl" : "ltr",
+    direction: resolveDirection(style.direction, event.tokens),
     maxWidth: `${style.maxWidth}%`,
     rowGap: Math.round(0.15 * scale * style.fontSize),
-    columnGap:
-      Math.round(0.25 * scale * style.fontSize) + Math.round(style.wordSpacing * scale),
+    columnGap: Math.round(0.25 * scale * style.fontSize) + Math.round(style.wordSpacing * scale),
     padding: `${Math.round(0.3 * scale * style.fontSize)}px ${Math.round(0.6 * scale * style.fontSize)}px`,
     borderRadius: Math.round(8 * scale),
     backgroundColor:
@@ -177,11 +176,7 @@ function WordSpan({ text, isActive, activeSince, highlight, style, scale }: Word
       : undefined,
     WebkitTextStroke: strokeWidth > 0 ? `${strokeWidth}px ${style.strokeColor}` : undefined,
     ...highlightDecoration(highlight, preset, scale, style.fontSize),
-    ...activeTransform(
-      style.animation,
-      isActive ? frame - activeSince * fps : -1,
-      fps,
-    ),
+    ...activeTransform(style.animation, isActive ? frame - activeSince * fps : -1, fps),
   };
 
   return (
@@ -281,6 +276,20 @@ function activeTransform(
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
+
+/** "auto" reads the page's own text — an Arabic page renders RTL and an
+ * English page renders LTR even within the same project — instead of
+ * silently collapsing to LTR the way a bare `direction === "rtl" ? … : "ltr"`
+ * check does for any non-"rtl" value, including "auto" itself. */
+function resolveDirection(
+  dir: CaptionStyle["direction"],
+  tokens: { text: string }[],
+): "ltr" | "rtl" {
+  if (dir === "ltr") return "ltr";
+  if (dir === "rtl") return "rtl";
+  const rtlRe = /[؀-ۿ]/;
+  return tokens.some((t) => rtlRe.test(t.text)) ? "rtl" : "ltr";
+}
 
 function alignItemsFor(align: CaptionStyle["textAlign"]): CSSProperties["alignItems"] {
   if (align === "center") return "center";

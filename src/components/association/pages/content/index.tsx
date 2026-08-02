@@ -42,7 +42,7 @@ import {
   extractBrandFromPdf,
   requestImageGeneration,
   pollImageJob,
-  fetchActiveImageJob,
+  fetchLatestImageJob,
   CONTENT_PAGE_STYLES,
 } from "./ai";
 import ContentHistory from "./ContentHistory";
@@ -124,6 +124,10 @@ export default function ContentPage({ assocName = "الجمعية" }: Props) {
   const [activeId, setActiveId] = useState<number | null>(null);
   const [imgLoading, setImgLoading] = useState<Tab | null>(null);
   const [images, setImages] = useState<Partial<Record<Tab, string>>>({});
+  // Persists (unlike a toast) until the tab's next generate attempt or a
+  // successful image — so reloading well after a failed job still explains
+  // what happened instead of just showing the idle button.
+  const [lastImageError, setLastImageError] = useState<Partial<Record<Tab, string>>>({});
   const [sidebar, setSidebar] = useState(true);
   const [steps, setSteps] = useState<Step[]>([]);
   const [brandContext, setBrandContext] = useState<string>("");
@@ -478,7 +482,7 @@ export default function ContentPage({ assocName = "الجمعية" }: Props) {
   // below (job was already running before this page loaded). Assumes
   // `initSteps` was already called with the image step second-to-last and
   // the DB-save step last.
-  async function watchImageJob(jobId: string, contentIdForRecord: number) {
+  async function watchImageJob(jobId: string, contentIdForRecord: number, jobTab: Tab) {
     const onImgStep = (status: StepStatus, detail: string) => {
       setSteps((prev) =>
         prev.map((s, i) => (i === prev.length - 2 ? { ...s, status, detail } : s)),
@@ -505,32 +509,53 @@ export default function ContentPage({ assocName = "الجمعية" }: Props) {
           i === dbIdx ? { ...s, status: "ok", detail: `السجل #${contentIdForRecord}` } : s,
         );
       });
+      setLastImageError((prev) => ({ ...prev, [jobTab]: undefined }));
       toast.success("تم توليد الصورة وحفظها!");
     } catch (e) {
       const msg = e instanceof Error ? e.message : "خطأ في الصورة";
       setSteps((prev) =>
         prev.map((s) => (s.status === "loading" ? { ...s, status: "error", detail: msg } : s)),
       );
+      setLastImageError((prev) => ({ ...prev, [jobTab]: msg }));
       toast.error(msg);
     } finally {
       setImgLoading(null);
     }
   }
 
-  // ── Resume an in-progress image job after a reload/remount ──
+  // ── Resume / report on the last image job after a reload/remount ──
   // The Edge Function keeps generating server-side even if this page was
-  // closed mid-generation. On return, look for a queued/processing job for
-  // the active content row so the button shows real progress instead of
-  // sitting idle while the image is still on its way.
+  // closed mid-generation, so on return we look up the most recent job for
+  // the active content row:
+  //  - still queued/processing → resume the progress UI instead of sitting
+  //    idle while the image is actually still on its way.
+  //  - failed → surface the error. A toast if it just happened (a fast
+  //    failure, e.g. a missing server secret, can complete before the user
+  //    even finishes refreshing); either way it also goes into
+  //    `lastImageError` as a persistent banner near the button, since a
+  //    toast alone disappears and a reload long after the failure would
+  //    otherwise go back to showing nothing at all.
+  //  - completed → nothing to do, ignore it.
   useEffect(() => {
     if (!activeId || activeId <= 0) return;
     let cancelled = false;
     (async () => {
-      const job = await fetchActiveImageJob(activeId).catch(() => null);
+      const job = await fetchLatestImageJob(activeId).catch(() => null);
       if (!job || cancelled) return;
-      setImgLoading(job.tab as Tab);
-      initSteps(["توليد الصورة", "حفظ في السجل"]);
-      await watchImageJob(job.id, activeId);
+
+      if (job.status === "queued" || job.status === "processing") {
+        setImgLoading(job.tab as Tab);
+        initSteps(["توليد الصورة", "حفظ في السجل"]);
+        await watchImageJob(job.id, activeId, job.tab as Tab);
+        return;
+      }
+
+      if (job.status === "failed") {
+        const msg = job.error_message ?? "فشل توليد الصورة";
+        setLastImageError((prev) => ({ ...prev, [job.tab as Tab]: msg }));
+        const ageMs = Date.now() - new Date(job.created_at).getTime();
+        if (ageMs < 2 * 60_000) toast.error(msg);
+      }
     })();
     return () => {
       cancelled = true;
@@ -564,6 +589,7 @@ export default function ContentPage({ assocName = "الجمعية" }: Props) {
 
     initSteps(stepLabels);
     setImgLoading(tab);
+    setLastImageError((prev) => ({ ...prev, [tab]: undefined }));
 
     try {
       advanceStep(0, "الوصف جاهز");
@@ -595,12 +621,13 @@ export default function ContentPage({ assocName = "الجمعية" }: Props) {
         brandContext: activeBrand,
         requestId: crypto.randomUUID(),
       });
-      await watchImageJob(jobId, contentId);
+      await watchImageJob(jobId, contentId, tabKey);
     } catch (e) {
       const msg = e instanceof Error ? e.message : "خطأ في الصورة";
       setSteps((prev) =>
         prev.map((s) => (s.status === "loading" ? { ...s, status: "error", detail: msg } : s)),
       );
+      setLastImageError((prev) => ({ ...prev, [tab]: msg }));
       toast.error(msg);
       setImgLoading(null);
     }
@@ -1700,6 +1727,7 @@ export default function ContentPage({ assocName = "الجمعية" }: Props) {
                         imageSrc={images[tab]}
                         activeId={activeId}
                         imgLoading={imgLoading}
+                        lastError={lastImageError[tab]}
                         anyLoading={anyLoading}
                         isThisTabLoading={tabLoading}
                         currentLabel={currentLabel}

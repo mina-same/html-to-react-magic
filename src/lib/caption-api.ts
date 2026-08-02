@@ -6,7 +6,7 @@ import type {
   RenderJob,
   TranscribeOptions,
 } from "@/types/captions";
-import type { TimelineDocument } from "@engine/timeline-schema";
+import type { TimelineDocument, ExternalAsset } from "@engine/timeline-schema";
 import { trackAIUsage } from "@/lib/ai-usage";
 
 const API_BASE =
@@ -79,6 +79,53 @@ export async function uploadVideo(
     xhr.addEventListener("abort", () => reject(new Error("Upload aborted")));
 
     xhr.open("POST", `${API_BASE}/api/projects`);
+    xhr.send(formData);
+  });
+}
+
+/** Uploads a user's own image/video into an existing project's media folder,
+ * returning a server-controlled asset ready to drop into a new timeline event. */
+export async function uploadTimelineMedia(
+  projectId: string,
+  kind: "image" | "video",
+  file: File,
+  onProgress?: (pct: number) => void,
+): Promise<{ asset: ExternalAsset; durationMs?: number }> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    const formData = new FormData();
+    formData.append("kind", kind);
+    formData.append("file", file);
+
+    xhr.upload.addEventListener("progress", (e) => {
+      if (e.lengthComputable && onProgress) {
+        onProgress(e.loaded / e.total);
+      }
+    });
+
+    xhr.addEventListener("load", () => {
+      try {
+        const body = JSON.parse(xhr.responseText) as {
+          asset?: ExternalAsset;
+          durationMs?: number;
+          error?: string;
+        };
+        if (xhr.status >= 400) {
+          reject(new Error(body.error ?? `Upload failed: HTTP ${xhr.status}`));
+        } else if (body.asset) {
+          resolve({ asset: body.asset, durationMs: body.durationMs });
+        } else {
+          reject(new Error("Unexpected server response"));
+        }
+      } catch {
+        reject(new Error("Failed to parse server response"));
+      }
+    });
+
+    xhr.addEventListener("error", () => reject(new Error("Network error during upload")));
+    xhr.addEventListener("abort", () => reject(new Error("Upload aborted")));
+
+    xhr.open("POST", `${API_BASE}/api/projects/${projectId}/media`);
     xhr.send(formData);
   });
 }

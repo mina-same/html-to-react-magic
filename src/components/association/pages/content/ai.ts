@@ -239,25 +239,29 @@ export interface ImageGenerationJob {
   content_id: number;
   tab: Tab;
   error_message: string | null;
+  created_at: string;
 }
 
 async function fetchImageJob(jobId: string): Promise<ImageGenerationJob | null> {
   const { data, error } = await supabase
     .from("image_generation_jobs")
-    .select("id, status, content_id, tab, error_message")
+    .select("id, status, content_id, tab, error_message, created_at")
     .eq("id", jobId)
     .maybeSingle();
   if (error) throw new Error(error.message);
   return data as ImageGenerationJob | null;
 }
 
-/** Latest queued/processing job for a content row, across all its tabs — used to resume progress UI after a reload. */
-export async function fetchActiveImageJob(contentId: number): Promise<ImageGenerationJob | null> {
+/**
+ * Latest job for a content row regardless of status — used so a reload right
+ * after a fast failure (e.g. a missing server secret) still tells the user
+ * what happened instead of going silent.
+ */
+export async function fetchLatestImageJob(contentId: number): Promise<ImageGenerationJob | null> {
   const { data, error } = await supabase
     .from("image_generation_jobs")
-    .select("id, status, content_id, tab, error_message")
+    .select("id, status, content_id, tab, error_message, created_at")
     .eq("content_id", contentId)
-    .in("status", ["queued", "processing"])
     .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();

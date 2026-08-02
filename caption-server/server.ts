@@ -11,6 +11,7 @@ import renderRouter from "./routes/render.js";
 import downloadRouter from "./routes/download.js";
 import timelineRouter from "./routes/timeline.js";
 import mediaRouter from "./routes/media.js";
+import mediaUploadRouter from "./routes/media-upload.js";
 import { startCleanupScheduler } from "./services/cleanup-service.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -56,6 +57,7 @@ app.use("/api/projects", uploadRouter); // POST /api/projects (upload)
 app.use("/api/projects", projectsRouter); // GET/PATCH/DELETE /api/projects/:id
 app.use("/api/projects", timelineRouter); // GET/PUT /api/projects/:id/timeline
 app.use("/api/projects", mediaRouter); // GET /api/projects/:id/media/:kind/:filename
+app.use("/api/projects", mediaUploadRouter); // POST /api/projects/:id/media (user upload)
 app.use("/api/transcribe", transcribeRouter); // POST /api/transcribe/:id
 app.use("/api", renderRouter); // POST /api/projects/:id/render, GET /api/render-jobs/:id
 app.use("/api", downloadRouter); // GET /api/projects/:id/download/*

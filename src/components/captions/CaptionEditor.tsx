@@ -18,6 +18,7 @@ import type {
   TimelineDocument,
   CaptionStyle as TimelineCaptionStyle,
   Palette,
+  TimelineEvent,
 } from "@engine/timeline-schema";
 import { resolveHighlightColor } from "@engine/timeline-schema";
 import {
@@ -243,6 +244,42 @@ export function CaptionEditor({ initialProject, onBack }: Props) {
     [project.fps],
   );
 
+  // Drag-reposition / layout toggle on a stock media clip in the timeline.
+  const handleTimelineEventChange = useCallback((updated: TimelineEvent) => {
+    setTimeline((t) => {
+      if (!t) return t;
+      const next: TimelineDocument = {
+        ...t,
+        events: t.events.map((e) => (e.id === updated.id ? updated : e)),
+      };
+      pendingTimelineRef.current = next;
+      return next;
+    });
+    scheduleAutosave();
+  }, []);
+
+  // Inserts a brand-new event — an uploaded image/video or a picked icon —
+  // rather than patching an existing one.
+  const handleTimelineEventAdd = useCallback((added: TimelineEvent) => {
+    setTimeline((t) => {
+      if (!t) return t;
+      const next: TimelineDocument = { ...t, events: [...t.events, added] };
+      pendingTimelineRef.current = next;
+      return next;
+    });
+    scheduleAutosave();
+  }, []);
+
+  const handleTimelineEventDelete = useCallback((eventId: string) => {
+    setTimeline((t) => {
+      if (!t) return t;
+      const next: TimelineDocument = { ...t, events: t.events.filter((e) => e.id !== eventId) };
+      pendingTimelineRef.current = next;
+      return next;
+    });
+    scheduleAutosave();
+  }, []);
+
   async function handleManualSave() {
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
     await flushSave();
@@ -297,7 +334,7 @@ export function CaptionEditor({ initialProject, onBack }: Props) {
       <div className="flex flex-1 min-h-0 overflow-hidden">
         {/* Left: Stage */}
         <div className="flex w-[22rem] shrink-0 flex-col gap-4 border-r bg-muted/20 p-4 overflow-y-auto">
-          <div className="canvas-mat relative flex flex-1 min-h-[22rem] items-center justify-center rounded-2xl border border-border/70 p-6">
+          <div className="canvas-mat relative flex flex-1 min-h-[22rem] items-center justify-center overflow-hidden rounded-2xl border border-border/70 p-6">
             <VideoPreview
               project={project}
               timeline={timeline}
@@ -371,7 +408,15 @@ export function CaptionEditor({ initialProject, onBack }: Props) {
 
       {timeline && (
         <div className="shrink-0 px-4 pt-1 pb-3 overflow-x-auto border-t">
-          <TimelineTrackView timeline={timeline} playerRef={playerRef} onSeek={handleSeek} />
+          <TimelineTrackView
+            projectId={project.id}
+            timeline={timeline}
+            playerRef={playerRef}
+            onSeek={handleSeek}
+            onEventChange={handleTimelineEventChange}
+            onEventAdd={handleTimelineEventAdd}
+            onEventDelete={handleTimelineEventDelete}
+          />
         </div>
       )}
     </div>

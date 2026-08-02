@@ -30,6 +30,14 @@ function displayToMs(value: string): number | null {
   return Math.round((m * 60 + s) * 1000);
 }
 
+const RTL_TEXT_RE = /[؀-ۿ]/;
+
+/** Each word can be its own language in a mixed transcript, so direction is
+ * read from the word itself rather than fixed once for the whole list. */
+function textDirection(text: string): "ltr" | "rtl" {
+  return RTL_TEXT_RE.test(text) ? "rtl" : "ltr";
+}
+
 export const CaptionRow = memo(function CaptionRow({
   word,
   isActive,
@@ -105,8 +113,10 @@ export const CaptionRow = memo(function CaptionRow({
         </span>
       )}
 
-      {/* Editable text */}
+      {/* Editable text — dir follows the word's own script so Arabic words
+       * type/align RTL and English words stay LTR, even mixed in one list. */}
       <input
+        dir={textDirection(word.text)}
         className="min-w-0 flex-1 bg-transparent px-1 py-0.5 text-[15px] font-semibold text-foreground outline-none placeholder:text-muted-foreground focus:rounded focus:bg-background focus:ring-1 focus:ring-primary"
         value={word.text}
         onClick={(e) => e.stopPropagation()}
