@@ -8,14 +8,15 @@ export async function callAI(
   context: string,
   tab: Tab,
   extra: string,
-): Promise<{ text: string; visualDesc?: string }> {
+): Promise<{ text: string; visualDesc?: string; imageHeadline?: string }> {
   const apiKey = import.meta.env.VITE_OPENAI_API_KEY;
   if (!apiKey) throw new Error("VITE_OPENAI_API_KEY غير موجود");
 
   const system =
     `أنت خبير تسويق رقمي للمنظمات الخيرية. الجمعية: ${assocName}.\n${context}\n` +
     `القواعد: عربية فصيحة خليجية، لا تخترع أرقاماً، hook قوي في البداية.\n` +
-    `التنسيق الإلزامي:\n[النص العربي]\nVisual: [English image description only, max 80 words]`;
+    `التنسيق الإلزامي:\n[النص العربي]\nVisual: [English image description only, max 80 words]\n` +
+    `Headline: [عنوان عربي قصير جداً 3-6 كلمات فقط، يُكتب فوق الصورة نفسها]`;
 
   const userMsg = extra ? `تعليمات: ${extra}\nنوع المحتوى: ${PROMPTS[tab]}` : PROMPTS[tab];
 
@@ -39,14 +40,26 @@ export async function callAI(
   const json = await res.json();
   trackAIUsage("content-generation", "gpt-4o-mini", json.usage?.total_tokens ?? 0);
   const full: string = json.choices[0]?.message?.content ?? "";
-  const idx = full.lastIndexOf("Visual:");
-  if (idx === -1) return { text: full.trim() };
+
+  const headlineIdx = full.lastIndexOf("Headline:");
+  const withoutHeadline = headlineIdx === -1 ? full : full.slice(0, headlineIdx);
+  const imageHeadline =
+    headlineIdx === -1
+      ? undefined
+      : full
+          .slice(headlineIdx + 9)
+          .trim()
+          .slice(0, 60);
+
+  const visualIdx = withoutHeadline.lastIndexOf("Visual:");
+  if (visualIdx === -1) return { text: withoutHeadline.trim(), imageHeadline };
   return {
-    text: full.slice(0, idx).trim(),
-    visualDesc: full
-      .slice(idx + 7)
+    text: withoutHeadline.slice(0, visualIdx).trim(),
+    visualDesc: withoutHeadline
+      .slice(visualIdx + 7)
       .trim()
       .slice(0, 600),
+    imageHeadline,
   };
 }
 

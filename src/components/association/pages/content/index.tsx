@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { toast } from "sonner";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 
@@ -48,6 +48,7 @@ import {
 import ContentHistory from "./ContentHistory";
 import ImageTabContent from "./ImageTabContent";
 import VideoTab from "./VideoTab";
+import { compositeImage, compositeSizeForTab } from "./imageComposite";
 
 // ── Types ────────────────────────────────────────────────────
 interface Props {
@@ -122,6 +123,10 @@ export default function ContentPage({ assocName = "الجمعية" }: Props) {
   const [loading, setLoading] = useState<Tab | "all" | null>(null);
   const [prompt, setPrompt] = useState("");
   const [activeId, setActiveId] = useState<number | null>(null);
+  // Set by startNew(); prevents the reconcile effect below from immediately
+  // re-loading the latest server item just because activeId went back to
+  // null. Cleared once the user picks an item or saves a real generation.
+  const explicitNewRef = useRef(false);
   const [imgLoading, setImgLoading] = useState<Tab | null>(null);
   const [images, setImages] = useState<Partial<Record<Tab, string>>>({});
   // Persists (unlike a toast) until the tab's next generate attempt or a
@@ -178,6 +183,16 @@ export default function ContentPage({ assocName = "الجمعية" }: Props) {
     if (profile?.ai_brand) setBrandContext(profile.ai_brand);
   }, [profile?.ai_brand]);
 
+  // ── Sync logo overlay from the DB-backed profile ──
+  // localStorage only covers this browser/device; the profile's logo_url is
+  // what makes a logo saved on one device show up when compositing images on
+  // another. Local state (already set this session) wins over a stale/older
+  // server read.
+  useEffect(() => {
+    if (profile?.logo_url && !logoOverlayUrl) setLogoOverlayUrl(profile.logo_url);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profile?.logo_url]);
+
   // ── Recover content that failed to reach Supabase last time ──
   // If a generate/image/render call finished but the DB write timed out or
   // errored, the result was kept in localStorage (see writePendingSync
@@ -203,7 +218,15 @@ export default function ContentPage({ assocName = "الجمعية" }: Props) {
     if (!assocId) return;
     flushPendingSync();
     window.addEventListener("online", flushPendingSync);
-    return () => window.removeEventListener("online", flushPendingSync);
+    // The DB failure that queues a pending sync isn't always a dropped
+    // connection (RLS error, timeout, transient 5xx) — those don't fire the
+    // browser's "online" event, so without a timer "سيُعاد المحاولة تلقائياً"
+    // would only be true after a reload. Poll while something is queued.
+    const interval = setInterval(flushPendingSync, 20000);
+    return () => {
+      window.removeEventListener("online", flushPendingSync);
+      clearInterval(interval);
+    };
   }, [assocId, flushPendingSync]);
 
   // ── Reset audio duration when the audio URL changes ────────
@@ -276,6 +299,7 @@ export default function ContentPage({ assocName = "الجمعية" }: Props) {
 
     if (activeId !== null) return; // editing an item not (yet) in the DB list
     if (localStorage.getItem(LS_KEY)) return; // no matching DB item yet; keep LS draft
+    if (explicitNewRef.current) return; // user explicitly started a new draft; don't reload the old one
     // First-time visit with nothing cached locally: default to the latest generation
     const item = contentQ.data[0];
     setPrompt(item.prompt);
@@ -290,6 +314,7 @@ export default function ContentPage({ assocName = "الجمعية" }: Props) {
   }, [contentQ.data, activeId, persist]);
 
   const startNew = () => {
+    explicitNewRef.current = true;
     setContent(EMPTY);
     setPrompt("");
     setActiveId(null);
@@ -299,6 +324,7 @@ export default function ContentPage({ assocName = "الجمعية" }: Props) {
   };
 
   const loadItem = (item: ContentGeneration) => {
+    explicitNewRef.current = false;
     setActiveId(item.id);
     setPrompt(item.prompt);
     setContent(item.content);
@@ -362,6 +388,7 @@ export default function ContentPage({ assocName = "الجمعية" }: Props) {
 
         if (saved) {
           currentId = saved.id;
+          explicitNewRef.current = false;
           setActiveId(saved.id);
           persist(EMPTY, prompt, saved.id);
           advanceStep(0, `سجل #${saved.id}`);
@@ -439,13 +466,11 @@ export default function ContentPage({ assocName = "الجمعية" }: Props) {
           clearPendingSync(currentId as number);
           advanceStep(2, "تم الحفظ");
         } catch (dbErr) {
-          console.error(
-            "[generate] DB update failed:",
-            dbErr instanceof Error ? dbErr.message : dbErr,
-          );
+          const dbMsg = dbErr instanceof Error ? dbErr.message : String(dbErr);
+          console.error("[generate] DB update failed:", dbMsg);
           persist(next, prompt, currentId);
           writePendingSync({ id: currentId as number, content: next, prompt });
-          markStep(2, "warn", `فشل الحفظ - سيُعاد المحاولة تلقائياً`);
+          markStep(2, "warn", `فشل الحفظ (${dbMsg}) - سيُعاد المحاولة تلقائياً`);
         }
       } else {
         persist(next, prompt, null);
@@ -482,7 +507,12 @@ export default function ContentPage({ assocName = "الجمعية" }: Props) {
   // below (job was already running before this page loaded). Assumes
   // `initSteps` was already called with the image step second-to-last and
   // the DB-save step last.
-  async function watchImageJob(jobId: string, contentIdForRecord: number, jobTab: Tab) {
+  async function watchImageJob(
+    jobId: string,
+    contentIdForRecord: number,
+    jobTab: Tab,
+    logoUrlOverride?: string,
+  ) {
     const onImgStep = (status: StepStatus, detail: string) => {
       setSteps((prev) =>
         prev.map((s, i) => (i === prev.length - 2 ? { ...s, status, detail } : s)),
@@ -493,9 +523,63 @@ export default function ContentPage({ assocName = "الجمعية" }: Props) {
       if (job.status === "failed") {
         throw new Error(job.error_message ?? "فشل توليد الصورة");
       }
-      // The Edge Function already wrote the image into content_generations —
-      // pull the fresh row so `content`/`images` pick it up (see the
-      // Supabase-reconciliation effect above).
+
+      // The Edge Function only writes the raw AI background — the logo and
+      // headline are baked in here, client-side, so Arabic text gets real
+      // browser text shaping (no RTL/font library needed in the Edge
+      // Function's Deno runtime). Best-effort: if this fails, the raw
+      // background from the Edge Function is still a usable result.
+      if (IMAGE_TABS.includes(jobTab as ContentKey)) {
+        try {
+          onImgStep("loading", "جاري دمج الشعار والنص...");
+          const { data: freshRow, error: freshErr } = await supabase
+            .from("content_generations")
+            .select("content")
+            .eq("id", contentIdForRecord)
+            .single();
+          if (freshErr) throw new Error(freshErr.message);
+          const freshContent = freshRow.content as GeneratedContent;
+          const tabKey = jobTab as ContentKey;
+          const rawUrl = freshContent[tabKey]?.imageUrl;
+          if (rawUrl) {
+            const { width, height } = compositeSizeForTab(tabKey as "post" | "story" | "donation");
+            const blob = await compositeImage({
+              backgroundUrl: rawUrl,
+              headline: freshContent[tabKey]?.imageHeadline,
+              logoUrl: (logoUrlOverride ?? logoOverlayUrl) || undefined,
+              logoPosition,
+              width,
+              height,
+            });
+            const safeAssoc = (assocName ?? "assoc").replace(/\s+/g, "_").slice(0, 20);
+            const fileName = `composited/${safeAssoc}_${contentIdForRecord}_${tabKey}_${Date.now()}.png`;
+            const { error: upErr } = await supabase.storage
+              .from("images")
+              .upload(fileName, blob, { contentType: "image/png", upsert: false });
+            if (upErr) throw new Error(upErr.message);
+            const { data: urlData } = supabase.storage.from("images").getPublicUrl(fileName);
+            const compositedUrl = urlData?.publicUrl ?? "";
+            if (compositedUrl) {
+              const nextContent: GeneratedContent = {
+                ...freshContent,
+                [tabKey]: { ...freshContent[tabKey], imageUrl: compositedUrl, imageRawUrl: rawUrl },
+              };
+              const { error: mergeErr } = await supabase
+                .from("content_generations")
+                .update({ content: nextContent })
+                .eq("id", contentIdForRecord);
+              if (mergeErr) throw new Error(mergeErr.message);
+            }
+          }
+        } catch (compositeErr) {
+          console.warn("[watchImageJob] compositing failed, keeping raw image:", compositeErr);
+        }
+      }
+
+      // The Edge Function (and the compositing step above) already wrote the
+      // image into content_generations — pull the fresh row so
+      // `content`/`images` pick it up (see the Supabase-reconciliation
+      // effect above).
       setSteps((prev) => {
         const dbIdx = prev.length - 1;
         return prev.map((s, i) =>
@@ -535,9 +619,26 @@ export default function ContentPage({ assocName = "الجمعية" }: Props) {
   //    `lastImageError` as a persistent banner near the button, since a
   //    toast alone disappears and a reload long after the failure would
   //    otherwise go back to showing nothing at all.
-  //  - completed → nothing to do, ignore it.
+  //  - completed → the logo/headline compositing step (see watchImageJob)
+  //    only runs in a browser tab that's actively watching the job. Since
+  //    generation routinely takes 50-100s+, most users reload or navigate
+  //    away before it finishes, and the job is already "completed" by the
+  //    time they come back — so without this, the raw AI background (wrong
+  //    size, no logo) would ship forever. Detect that gap via the tab's
+  //    missing `imageRawUrl` marker (only set once compositing succeeds) and
+  //    finish the job now. `watchImageJob` calls `pollImageJob`, which
+  //    returns immediately for an already-terminal job, so this just runs
+  //    the compositing tail without re-polling.
   useEffect(() => {
     if (!activeId || activeId <= 0) return;
+    // The DB-backed logo (profile.logo_url) is the only source that's
+    // reliably available this early — `logoOverlayUrl` state is synced from
+    // it by a separate effect and may not have landed in a re-render yet by
+    // the time this one runs. Pass the profile value straight through as an
+    // override instead of trusting component state, and wait for the (cheap,
+    // single-row) profile fetch to settle before deciding "no logo".
+    if (profileQ.isLoading) return;
+    const resolvedLogoUrl = profile?.logo_url || logoOverlayUrl || undefined;
     let cancelled = false;
     (async () => {
       const job = await fetchLatestImageJob(activeId).catch(() => null);
@@ -546,7 +647,25 @@ export default function ContentPage({ assocName = "الجمعية" }: Props) {
       if (job.status === "queued" || job.status === "processing") {
         setImgLoading(job.tab as Tab);
         initSteps(["توليد الصورة", "حفظ في السجل"]);
-        await watchImageJob(job.id, activeId, job.tab as Tab);
+        await watchImageJob(job.id, activeId, job.tab as Tab, resolvedLogoUrl);
+        return;
+      }
+
+      if (job.status === "completed") {
+        const tabKey = job.tab as ContentKey;
+        if (!IMAGE_TABS.includes(tabKey)) return;
+        const { data: freshRow } = await supabase
+          .from("content_generations")
+          .select("content")
+          .eq("id", activeId)
+          .single();
+        if (cancelled) return;
+        const item = (freshRow?.content as GeneratedContent | undefined)?.[tabKey];
+        if (item?.imageUrl && !item.imageRawUrl) {
+          setImgLoading(job.tab as Tab);
+          initSteps(["توليد الصورة", "حفظ في السجل"]);
+          await watchImageJob(job.id, activeId, job.tab as Tab, resolvedLogoUrl);
+        }
         return;
       }
 
@@ -561,7 +680,7 @@ export default function ContentPage({ assocName = "الجمعية" }: Props) {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeId]);
+  }, [activeId, profileQ.isLoading]);
 
   // ── Generate image ────────────────────────────────────────
   // Runs on a Supabase Edge Function (see supabase/functions/generate-image):
@@ -621,7 +740,12 @@ export default function ContentPage({ assocName = "الجمعية" }: Props) {
         brandContext: activeBrand,
         requestId: crypto.randomUUID(),
       });
-      await watchImageJob(jobId, contentId, tabKey);
+      await watchImageJob(
+        jobId,
+        contentId,
+        tabKey,
+        profile?.logo_url || logoOverlayUrl || undefined,
+      );
     } catch (e) {
       const msg = e instanceof Error ? e.message : "خطأ في الصورة";
       setSteps((prev) =>
@@ -1069,9 +1193,11 @@ export default function ContentPage({ assocName = "الجمعية" }: Props) {
           await raceTimeout(mutP, 8000);
           clearPendingSync(activeId);
           markStep(2, "ok", `#${activeId}`);
-        } catch {
+        } catch (dbErr) {
+          const dbMsg = dbErr instanceof Error ? dbErr.message : String(dbErr);
+          console.error("[video render] DB save failed:", dbMsg);
           writePendingSync({ id: activeId, content: next, prompt });
-          markStep(2, "warn", "فشل الحفظ في DB — محفوظ محلياً وسيُعاد المحاولة تلقائياً");
+          markStep(2, "warn", `فشل الحفظ في DB (${dbMsg}) — محفوظ محلياً وسيُعاد المحاولة تلقائياً`);
         }
       } else {
         markStep(2, "warn", "لا رابط للحفظ");
@@ -1628,8 +1754,9 @@ export default function ContentPage({ assocName = "الجمعية" }: Props) {
                   {/* ── Logo tab: full-width standalone UI ── */}
                   {isLogoTab && (
                     <LogoTab
-                      assocId={String(activeId ?? "guest")}
+                      assocId={assocId ?? "guest"}
                       assocName={assocName ?? "الجمعية"}
+                      initialLogoUrl={profile?.logo_url ?? undefined}
                       onLogoChange={(url, anim, pos) => {
                         setLogoOverlayUrl(url);
                         setLogoAnimation(anim);

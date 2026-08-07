@@ -126,6 +126,12 @@ export async function runAIAnalysis(
   fileObj: File | null | undefined,
   addLog: AddLog,
   markLastLog: MarkLastLog,
+  // An OpenAI file id from a previous upload (see saveOpenAiFileId). When a
+  // re-analysis is forced without picking a new file, this lets the run
+  // reuse the already-uploaded file instead of falling back to the
+  // degraded text-only path (which only has a link reference, not the
+  // actual file content).
+  existingFileId?: string | null,
 ): Promise<AnalysisResultWithFileId> {
   const apiKey = import.meta.env.VITE_OPENAI_API_KEY;
   if (!apiKey) {
@@ -134,7 +140,7 @@ export async function runAIAnalysis(
 
   try {
     // --- TEXT ONLY (Fast API) ---
-    if (!fileObj) {
+    if (!fileObj && !existingFileId) {
       const res = await fetch("https://api.openai.com/v1/chat/completions", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
@@ -168,19 +174,25 @@ export async function runAIAnalysis(
       "Content-Type": "application/json",
     };
 
-    // 1. Upload File
-    addLog("رفع الملف إلى OpenAI Assistants...");
-    const formData = new FormData();
-    formData.append("purpose", "assistants");
-    formData.append("file", fileObj);
-    const fileRes = await fetch("https://api.openai.com/v1/files", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${apiKey}` },
-      body: formData,
-    });
-    if (!fileRes.ok) throw new Error("فشل رفع الملف إلى خوادم OpenAI");
-    const fileId = (await fileRes.json()).id;
-    markLastLog("done");
+    // 1. Upload File (skip if reusing a file already on OpenAI's servers)
+    let fileId: string;
+    if (fileObj) {
+      addLog("رفع الملف إلى OpenAI Assistants...");
+      const formData = new FormData();
+      formData.append("purpose", "assistants");
+      formData.append("file", fileObj);
+      const fileRes = await fetch("https://api.openai.com/v1/files", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${apiKey}` },
+        body: formData,
+      });
+      if (!fileRes.ok) throw new Error("فشل رفع الملف إلى خوادم OpenAI");
+      fileId = (await fileRes.json()).id;
+      markLastLog("done");
+    } else {
+      fileId = existingFileId as string;
+      addLog("استخدام الملف المرفوع مسبقاً...", "done");
+    }
 
     // 2. Create Assistant
     addLog("إنشاء مساعد ذكاء اصطناعي للتحليل...");
@@ -195,6 +207,7 @@ export async function runAIAnalysis(
         response_format: { type: "json_object" },
       }),
     });
+    if (!asstRes.ok) throw new Error("فشل إنشاء مساعد الذكاء الاصطناعي");
     const assistantId = (await asstRes.json()).id;
     markLastLog("done");
 
@@ -213,6 +226,7 @@ export async function runAIAnalysis(
         ],
       }),
     });
+    if (!thRes.ok) throw new Error("فشل إنشاء جلسة التحليل");
     const threadId = (await thRes.json()).id;
 
     const runRes = await fetch(`https://api.openai.com/v1/threads/${threadId}/runs`, {
@@ -220,20 +234,29 @@ export async function runAIAnalysis(
       headers,
       body: JSON.stringify({ assistant_id: assistantId }),
     });
+    if (!runRes.ok) throw new Error("فشل بدء عملية التحليل");
     const runId = (await runRes.json()).id;
 
-    // 4. Poll Run
+    // 4. Poll Run — capped so a stuck/slow OpenAI run can't leave the UI
+    // stuck on "analyzing" forever with no way to retry (2s * 60 = 2 min).
     let runStatus = "queued";
     let runTokens = 0;
-    while (runStatus === "queued" || runStatus === "in_progress") {
+    const maxPolls = 60;
+    for (let poll = 0; runStatus === "queued" || runStatus === "in_progress"; poll++) {
+      if (poll >= maxPolls) {
+        throw new Error("استغرق التحليل وقتاً أطول من المتوقع. يرجى المحاولة مرة أخرى.");
+      }
       await new Promise((r) => setTimeout(r, 2000));
       const chk = await fetch(`https://api.openai.com/v1/threads/${threadId}/runs/${runId}`, {
         headers,
       });
+      if (!chk.ok) throw new Error("فشل التحقق من حالة التحليل");
       const run = await chk.json();
       runStatus = run.status;
       runTokens = run.usage?.total_tokens ?? runTokens;
-      if (runStatus === "failed") throw new Error("فشل الذكاء الاصطناعي في قراءة الملف");
+      if (runStatus === "failed" || runStatus === "expired" || runStatus === "cancelled") {
+        throw new Error("فشل الذكاء الاصطناعي في قراءة الملف");
+      }
     }
     trackAIUsage("profile-analysis", "gpt-4o", runTokens);
     markLastLog("done");
@@ -265,10 +288,12 @@ export async function runAIAnalysis(
     // No placeholder result on failure — the caller shows an error and lets
     // the user retry with the same file/description instead of silently
     // saving canned text as if it were a real analysis.
-    throw new Error(
-      err instanceof Error && err.message.includes("Quota")
-        ? "تم تجاوز حد الطلبات للذكاء الاصطناعي. يرجى المحاولة لاحقاً."
-        : "حدث خطأ أثناء الاتصال بالذكاء الاصطناعي",
-    );
+    if (err instanceof Error && err.message.includes("Quota")) {
+      throw new Error("تم تجاوز حد الطلبات للذكاء الاصطناعي. يرجى المحاولة لاحقاً.");
+    }
+    if (err instanceof Error && (err.message.includes("استغرق") || err.message.includes("فشل"))) {
+      throw err; // already a specific, user-facing message from above
+    }
+    throw new Error("حدث خطأ أثناء الاتصال بالذكاء الاصطناعي");
   }
 }

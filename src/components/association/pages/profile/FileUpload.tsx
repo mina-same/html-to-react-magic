@@ -31,7 +31,10 @@ interface FileUploadProps {
   processFile: (file: File) => void;
   analyzing: boolean;
   editing: boolean;
+  hasAnalysis: boolean;
   onAnalyze: () => void;
+  /** Force a full AI re-analysis even if the file/description didn't change. */
+  onForceAnalyze: () => void;
 }
 
 /**
@@ -56,7 +59,9 @@ export default function FileUpload({
   processFile,
   analyzing,
   editing,
+  hasAnalysis,
   onAnalyze,
+  onForceAnalyze,
 }: FileUploadProps) {
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -253,6 +258,20 @@ export default function FileUpload({
             </>
           )}
         </Button>
+
+        {/* When editing an existing analysis without changing the file/text,
+            the main button above just saves the name — this lets the user
+            explicitly re-run the AI analysis anyway (e.g. to retry a bad
+            result), using the same saved file. */}
+        {editing && hasAnalysis && (
+          <button
+            onClick={onForceAnalyze}
+            disabled={analyzing}
+            className="mt-2 w-full text-center text-xs font-semibold text-primary underline disabled:opacity-50"
+          >
+            إعادة التحليل بالذكاء الاصطناعي فقط (بدون تغيير الملف أو الاسم)
+          </button>
+        )}
       </CardContent>
     </Card>
   );

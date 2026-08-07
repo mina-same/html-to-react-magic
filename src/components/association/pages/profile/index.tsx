@@ -128,7 +128,10 @@ export default function ProfilePage({ onAnalysisComplete, onNavigate }: Props) {
   }
 
   // ── Main analysis pipeline ───────────────────────────────────────
-  async function analyzeProfile() {
+  // `force` skips the unchanged-material short-circuit below — lets the
+  // user explicitly re-run the AI analysis even without touching the file
+  // or description (e.g. to retry a bad result).
+  async function analyzeProfile(force = false) {
     if (!user) return;
     const hasInput = inputMode === "file" ? !!fileInfo || !!pdfUrl : assocDesc.trim().length > 0;
     if (!hasInput) {
@@ -141,6 +144,39 @@ export default function ProfilePage({ onAnalysisComplete, onNavigate }: Props) {
     }
     if (!assocName.trim()) {
       toast.error("يرجى إدخال اسم الجمعية أولاً");
+      return;
+    }
+
+    // If the source material is unchanged (old file kept / same text) and
+    // there's already an analysis, don't re-run the whole AI pipeline just
+    // because the user re-opened the edit form — that would replace a real
+    // file-based analysis with a degraded text-only one (no new file means
+    // no file content is sent, only a link reference) for no reason. Treat
+    // this as a simple rename instead.
+    const fileUnchanged = inputMode === "file" && !fileObj && !!pdfUrl;
+    const textUnchanged = inputMode === "text" && assocDesc.trim() === savedDesc.trim();
+    if (!force && hasAnalysis && (fileUnchanged || textUnchanged)) {
+      const nameChanged = assocName.trim() !== savedName;
+      if (!nameChanged) {
+        setEditing(false);
+        return;
+      }
+      setAnalyzing(true);
+      setLogs([]);
+      addLog("تحديث اسم الجمعية...");
+      try {
+        await updateAssocName(assocName.trim());
+        markLastLog("done");
+        addLog("اكتمل التحديث بنجاح", "done");
+        setEditing(false);
+        toast.success("تم تحديث اسم الجمعية بنجاح");
+      } catch (err) {
+        console.error(err);
+        markLastLog("error");
+        toast.error("فشل تحديث اسم الجمعية");
+      } finally {
+        setAnalyzing(false);
+      }
       return;
     }
 
@@ -238,6 +274,7 @@ export default function ProfilePage({ onAnalysisComplete, onNavigate }: Props) {
         inputMode === "file" ? (compressedFileForAI ?? fileObj) : null,
         addLog,
         markLastLog,
+        inputMode === "file" ? profile?.openai_file_id : null,
       );
       const { _openaiFileId, ...aiResultClean } = result;
       if (_openaiFileId)
@@ -362,7 +399,9 @@ export default function ProfilePage({ onAnalysisComplete, onNavigate }: Props) {
           processFile={processFile}
           analyzing={analyzing}
           editing={editing}
-          onAnalyze={analyzeProfile}
+          hasAnalysis={hasAnalysis}
+          onAnalyze={() => analyzeProfile()}
+          onForceAnalyze={() => analyzeProfile(true)}
         />
       )}
 

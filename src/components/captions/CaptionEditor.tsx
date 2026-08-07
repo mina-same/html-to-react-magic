@@ -174,6 +174,34 @@ export function CaptionEditor({ initialProject, onBack }: Props) {
     (captions: CaptionWord[]) => {
       setProject((p) => ({ ...p, captions }));
       pendingCaptionsRef.current = captions;
+
+      // The video preview and export render caption text from the
+      // timeline's own "caption" event tokens, not from `project.captions`
+      // — a word edit here has to be mirrored into the matching token (by
+      // wordId) or it never reaches the actual video.
+      setTimeline((t) => {
+        if (!t) return t;
+        const byId = new Map(captions.map((w) => [w.id, w]));
+        let changed = false;
+        const events = t.events.map((e) => {
+          if (e.type !== "caption") return e;
+          let eventChanged = false;
+          const tokens = e.tokens.map((token) => {
+            const word = token.wordId ? byId.get(token.wordId) : undefined;
+            if (!word || token.text === word.text) return token;
+            eventChanged = true;
+            return { ...token, text: word.text };
+          });
+          if (!eventChanged) return e;
+          changed = true;
+          return { ...e, tokens, text: tokens.map((tok) => tok.text).join(" ") };
+        });
+        if (!changed) return t;
+        const next: TimelineDocument = { ...t, events };
+        pendingTimelineRef.current = next;
+        return next;
+      });
+
       scheduleAutosave();
     },
     [project.id],

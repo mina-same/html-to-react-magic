@@ -304,6 +304,7 @@ export interface Database {
           ai_pain_points: string[] | null;
           ai_content: Record<string, unknown> | null;
           openai_file_id: string | null;
+          logo_url: string | null;
         };
         Insert: {
           id: string;
@@ -322,6 +323,7 @@ export interface Database {
           ai_pain_points?: string[] | null;
           ai_content?: Record<string, unknown> | null;
           openai_file_id?: string | null;
+          logo_url?: string | null;
         };
         Update: {
           license?: string;
@@ -339,6 +341,7 @@ export interface Database {
           ai_pain_points?: string[] | null;
           ai_content?: Record<string, unknown> | null;
           openai_file_id?: string | null;
+          logo_url?: string | null;
         };
         Relationships: [];
       };

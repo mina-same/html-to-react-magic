@@ -6,20 +6,24 @@ const CORS = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-const MODELS = ["gpt-image-1", "dall-e-3", "dall-e-2"] as const;
+// dall-e-3/dall-e-2 aren't enabled on this OpenAI account (verified: they
+// don't even show up in /v1/models for this key), so the fallback chain
+// only ever burned two guaranteed-failing requests before reaching the
+// model that actually works.
+const MODELS = ["gpt-image-1"] as const;
 const VALID_TABS = ["post", "story", "donation", "video"] as const;
 type Tab = (typeof VALID_TABS)[number];
 
-// Facebook's own feed-post spec is ~1.91:1 landscape (1200x630). dall-e-2
-// only supports square sizes, so it stays square as the last-resort fallback.
-const SIZE_BY_MODEL: Record<(typeof MODELS)[number], string> = {
-  "gpt-image-1": "1536x1024",
-  "dall-e-3": "1792x1024",
-  "dall-e-2": "1024x1024",
-};
-
-function pickSize(model: (typeof MODELS)[number], tab: Tab): string {
-  return tab === "post" ? SIZE_BY_MODEL[model] : "1024x1024";
+// The client always crops the raw background to Facebook's exact 1200x630
+// spec client-side (see compositeSizeForTab/compositeImage), so the size
+// requested here only affects framing/reliability, never correctness. The
+// wider 1536x1024 render is slow enough (~50s+) that it was 520-ing from
+// OpenAI's edge more often than not — measured over recent "post" jobs, 10 of
+// 12 failed this way, all with 1536x1024 as the first (blocking) attempt. So
+// "post" now tries the fast, reliable square size first and only reaches for
+// the wider one — nicer framing, but slower and flakier — as a fallback.
+function sizesForTab(tab: Tab): string[] {
+  return tab === "post" ? ["1024x1024", "1536x1024"] : ["1024x1024"];
 }
 
 function json(body: unknown, status = 200) {
@@ -180,72 +184,76 @@ async function processImageGeneration({
   try {
     let imageBytes: Uint8Array | null = null;
     let usedModel = "";
-    // One entry per model actually tried — so a total failure reports what
-    // happened with the *primary* model too, not just whichever was last.
-    const errorsByModel: string[] = [];
+    // One entry per (model, size) actually tried — so a total failure
+    // reports what happened at each step, not just whichever was last.
+    const errorsByAttempt: string[] = [];
 
     modelLoop: for (const model of MODELS) {
-      // Up to 2 retries per model: transient network/5xx blips and rate
-      // limits (429) shouldn't burn the whole fallback chain on their own.
-      let modelErr = "";
-      for (let attempt = 1; attempt <= 3; attempt++) {
-        let res: Response;
-        try {
-          res = await fetch("https://api.openai.com/v1/images/generations", {
-            method: "POST",
-            headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
-            body: JSON.stringify({ model, prompt: finalPrompt, n: 1, size: pickSize(model, tab) }),
-          });
-        } catch (fetchErr) {
-          modelErr = fetchErr instanceof Error ? fetchErr.message : "network error";
-          if (attempt < 3) {
+      for (const size of sizesForTab(tab)) {
+        // Up to 3 retries per size: transient network/5xx blips (520s from
+        // OpenAI's edge are common on this endpoint) and rate limits (429)
+        // shouldn't burn the whole fallback chain on their own.
+        let sizeErr = "";
+        for (let attempt = 1; attempt <= 4; attempt++) {
+          let res: Response;
+          try {
+            res = await fetch("https://api.openai.com/v1/images/generations", {
+              method: "POST",
+              headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
+              body: JSON.stringify({ model, prompt: finalPrompt, n: 1, size }),
+            });
+          } catch (fetchErr) {
+            sizeErr = fetchErr instanceof Error ? fetchErr.message : "network error";
+            if (attempt < 4) {
+              await new Promise((r) => setTimeout(r, 800 * attempt));
+              continue;
+            }
+            break;
+          }
+
+          if (res.ok) {
+            const data = await res.json();
+            const item = data.data?.[0];
+            if (item?.b64_json) {
+              imageBytes = Uint8Array.from(atob(item.b64_json), (c: string) => c.charCodeAt(0));
+            } else if (item?.url) {
+              const imgRes = await fetch(item.url);
+              imageBytes = new Uint8Array(await imgRes.arrayBuffer());
+            }
+            if (imageBytes) {
+              usedModel = model;
+              break modelLoop;
+            }
+            sizeErr = "empty response from model";
+            break;
+          }
+
+          const err = await res
+            .json()
+            .catch(() => ({}) as { error?: { message?: string; code?: string } });
+          const msg = err.error?.message ?? "";
+          sizeErr = msg || `HTTP ${res.status}`;
+
+          if (msg.toLowerCase().includes("billing") || err.error?.code === "insufficient_quota") {
+            throw new Error("رصيد OpenAI غير كافٍ. يرجى إضافة رصيد لحسابك.");
+          }
+          // Retry the same size on a transient server-side error or rate
+          // limit, then fall through to the next size/model either way — a
+          // model being unavailable (400/404), rate-limited (429), or
+          // flaking (5xx) all just mean "try again / try the next one,"
+          // not "give up."
+          if ((res.status >= 500 || res.status === 429) && attempt < 4) {
             await new Promise((r) => setTimeout(r, 800 * attempt));
             continue;
           }
           break;
         }
-
-        if (res.ok) {
-          const data = await res.json();
-          const item = data.data?.[0];
-          if (item?.b64_json) {
-            imageBytes = Uint8Array.from(atob(item.b64_json), (c: string) => c.charCodeAt(0));
-          } else if (item?.url) {
-            const imgRes = await fetch(item.url);
-            imageBytes = new Uint8Array(await imgRes.arrayBuffer());
-          }
-          if (imageBytes) {
-            usedModel = model;
-            break modelLoop;
-          }
-          modelErr = "empty response from model";
-          break;
-        }
-
-        const err = await res
-          .json()
-          .catch(() => ({}) as { error?: { message?: string; code?: string } });
-        const msg = err.error?.message ?? "";
-        modelErr = msg || `HTTP ${res.status}`;
-
-        if (msg.toLowerCase().includes("billing") || err.error?.code === "insufficient_quota") {
-          throw new Error("رصيد OpenAI غير كافٍ. يرجى إضافة رصيد لحسابك.");
-        }
-        // Retry the same model on a transient server-side error or rate
-        // limit, then fall through to the next model either way — a model
-        // being unavailable (400/404), rate-limited (429), or flaking (5xx)
-        // all just mean "try again / try the next one," not "give up."
-        if ((res.status >= 500 || res.status === 429) && attempt < 3) {
-          await new Promise((r) => setTimeout(r, 800 * attempt));
-          continue;
-        }
-        break;
+        errorsByAttempt.push(`${model} ${size}: ${sizeErr}`);
       }
-      errorsByModel.push(`${model}: ${modelErr}`);
     }
 
     if (!imageBytes) {
-      throw new Error(errorsByModel.join(" | ") || "توليد الصور غير متاح في حسابك");
+      throw new Error(errorsByAttempt.join(" | ") || "توليد الصور غير متاح في حسابك");
     }
 
     const safeName = assocName.replace(/[^a-zA-Z0-9]/g, "_").slice(0, 20);

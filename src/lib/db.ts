@@ -417,7 +417,9 @@ export const associationsDb = {
 export type GeneratedContentItem = {
   text: string;
   visualDesc?: string;
-  imageUrl?: string;
+  imageHeadline?: string; // short Arabic headline overlaid on the generated image
+  imageUrl?: string; // final image shown/downloaded — logo + headline already baked in
+  imageRawUrl?: string; // AI-generated background before the overlay, kept for re-compositing
   imageBase64?: string;
   videoUrl?: string;
   audioUrl?: string;
@@ -526,6 +528,7 @@ export interface AssocProfile {
   pdf_url: string | null;
   ai_brand: string | null;
   openai_file_id: string | null;
+  logo_url: string | null;
 }
 
 export const assocProfileDb = {
@@ -534,7 +537,7 @@ export const assocProfileDb = {
     const { data, error } = await supabase
       .from("associations")
       .select(
-        "description, ai_summary, ai_ideas, ai_pain_points, ai_content, pdf_url, ai_brand, openai_file_id",
+        "description, ai_summary, ai_ideas, ai_pain_points, ai_content, pdf_url, ai_brand, openai_file_id, logo_url",
       )
       .eq("id", id)
       .maybeSingle();
@@ -593,6 +596,13 @@ export const assocProfileDb = {
     const { error } = await supabase
       .from("associations")
       .update({ openai_file_id, updated_at: new Date().toISOString() })
+      .eq("id", id);
+    if (error) throw new Error(`DB: ${error.message}`);
+  },
+  async saveLogo(id: string, logo_url: string) {
+    const { error } = await supabase
+      .from("associations")
+      .update({ logo_url, updated_at: new Date().toISOString() })
       .eq("id", id);
     if (error) throw new Error(`DB: ${error.message}`);
   },

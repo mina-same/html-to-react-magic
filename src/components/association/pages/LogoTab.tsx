@@ -3,6 +3,7 @@ import { Player } from "@remotion/player";
 import { LogoVideo } from "@/remotion/LogoVideo";
 import { ANIMATION_LABELS, type LogoAnimation, type LogoPosition } from "@/remotion/logoAnimations";
 import { supabase } from "@/lib/supabase";
+import { assocProfileDb } from "@/lib/db";
 
 const NAME_FONTS = [
   { label: "تجوال", value: "'Tajawal', sans-serif" },
@@ -65,13 +66,31 @@ const LS_KEY_COLOR = "saaid_logo_bg_color";
 interface Props {
   assocId: string;
   assocName: string;
+  /** Logo URL already saved on the association's profile (DB), if any — used to
+   * restore the logo on a fresh browser/device where localStorage is empty. */
+  initialLogoUrl?: string;
   onLogoChange?: (url: string, animation: LogoAnimation, position: LogoPosition) => void;
 }
 
-export default function LogoTab({ assocId, assocName, onLogoChange }: Props) {
+/** "guest" (no session yet) or a content-generation row id aren't real association
+ * ids — never write those to the associations table. */
+function isRealAssocId(id: string): boolean {
+  return !!id && id !== "guest";
+}
+
+export default function LogoTab({ assocId, assocName, initialLogoUrl, onLogoChange }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
 
   const [logoUrl, setLogoUrl] = useState<string>(() => localStorage.getItem(LS_KEY_URL) ?? "");
+
+  // Cross-device/cross-browser restore: if this browser has no cached logo but
+  // the association already has one saved server-side, adopt it.
+  useEffect(() => {
+    if (initialLogoUrl && !logoUrl) {
+      setLogoUrl(initialLogoUrl);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialLogoUrl]);
   const [animation, setAnimation] = useState<LogoAnimation>(
     () => (localStorage.getItem(LS_KEY_ANIM) as LogoAnimation | null) ?? "bounce",
   );
@@ -110,6 +129,16 @@ export default function LogoTab({ assocId, assocName, onLogoChange }: Props) {
   useEffect(() => {
     localStorage.setItem(LS_KEY_POS, position);
   }, [position]);
+
+  // Persist to the association's profile (not just localStorage) once we have
+  // a real, durable URL — so the logo survives across devices/browsers. Data
+  // URLs (instant upload preview, background-removal output) are skipped
+  // since they're huge and transient; the storage URL that follows wins.
+  useEffect(() => {
+    if (logoUrl && logoUrl.startsWith("http") && isRealAssocId(assocId)) {
+      assocProfileDb.saveLogo(assocId, logoUrl).catch(console.error);
+    }
+  }, [logoUrl, assocId]);
 
   useEffect(() => {
     localStorage.setItem(LS_KEY_COLOR, bgColor);
@@ -242,6 +271,9 @@ export default function LogoTab({ assocId, assocName, onLogoChange }: Props) {
     setLogoUrl("");
     setOriginalLogoUrl("");
     localStorage.removeItem(LS_KEY_URL);
+    if (isRealAssocId(assocId)) {
+      assocProfileDb.saveLogo(assocId, "").catch(console.error);
+    }
   };
 
   return (
