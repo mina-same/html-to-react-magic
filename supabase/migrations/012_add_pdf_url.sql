@@ -1,1 +1,0 @@
-ALTER TABLE associations ADD COLUMN IF NOT EXISTS pdf_url TEXT;

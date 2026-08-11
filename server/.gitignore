@@ -1,0 +1,13 @@
+node_modules
+dist
+.env
+.env.local
+
+# Video/audio project storage and generated uploads (private user content)
+storage/
+
+# Render props temp files
+render-props-*.json
+
+.DS_Store
+*.log
