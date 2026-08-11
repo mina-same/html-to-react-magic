@@ -67,7 +67,16 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   head: () => ({
-    meta: [{ title: "ساعِد" }, { name: "description", content: "ساعِد - منصة العمل الخيري" }],
+    // Kept in step with the static <head> in index.html: if these disagree,
+    // a crawler and a real visitor get two different descriptions of the site.
+    meta: [
+      { title: "ساعِد | الشريك الإعلامي للجمعيات الخيرية في السعودية" },
+      {
+        name: "description",
+        content:
+          "ساعِد — الشريك الإعلامي للجمعيات الخيرية في المملكة العربية السعودية. إدارة حسابات التواصل الاجتماعي، صناعة محتوى مؤثر، بناء الهوية الإعلامية، وتصميم التقارير والملفات التعريفية.",
+      },
+    ],
   }),
   component: RootComponent,
   notFoundComponent: NotFoundComponent,

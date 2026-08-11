@@ -11,13 +11,18 @@ import {
   getRawTranscriptionPath,
   getVideoServePath,
 } from "../services/project-service.js";
+import { requireProjectAccess } from "../middleware/project-access.js";
+import { assocScopeFor } from "../middleware/auth.js";
 
 const router = Router();
 
+// Every `:id` here is a project id — authorize it once, for every route.
+router.param("id", requireProjectAccess);
+
 // List all projects
-router.get("/", async (_req, res) => {
+router.get("/", async (req, res) => {
   try {
-    const projects = await listProjects();
+    const projects = await listProjects(assocScopeFor(req.user!));
     res.json({ projects });
   } catch (err) {
     res.status(500).json({ error: "Failed to list projects" });

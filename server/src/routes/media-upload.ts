@@ -7,6 +7,7 @@ import { newId } from "@engine/shared";
 import { getProject } from "../services/project-service.js";
 import { inspectMedia } from "../services/media-service.js";
 import { mediaDir, mediaUrlFor, type MediaKind } from "../services/media-download-service.js";
+import { requireProjectAccess } from "../middleware/project-access.js";
 
 /**
  * Lets a user add their own image/video into an existing project's timeline,
@@ -38,6 +39,9 @@ const upload = multer({
 });
 
 const router = Router();
+
+// Every `:id` here is a project id — authorize it once, for every route.
+router.param("id", requireProjectAccess);
 
 router.post<{ id: string }>("/:id/media", upload.single("file"), async (req, res) => {
   const { id } = req.params;

@@ -21,8 +21,40 @@ const CLIENT_DIR = process.env.CLIENT_DIR ?? path.resolve(__dirname, "../../../c
  * Timeline validation only admits URLs under this prefix (§21).
  */
 export function videoUrlFor(projectId: string): string {
+  return `/api/projects/${projectId}/video`;
+}
+
+/** Keys whose string values are asset URLs the renderer must be able to fetch. */
+const URL_KEYS = new Set(["src", "localUrl", "videoUrl"]);
+
+/**
+ * Rewrites the timeline's origin-relative asset URLs to absolute ones for
+ * rendering.
+ *
+ * The stored timeline keeps relative URLs so a browser resolves them against
+ * the serving host (§21 permits the `/` prefix). Headless Chrome renders from
+ * the Remotion bundle's own origin, which is not the API, so relative URLs
+ * would 404 there. Already-absolute URLs are left alone, which also keeps
+ * timelines written before this change renderable.
+ */
+export function absolutizeTimelineUrls(timeline: TimelineDocument): TimelineDocument {
   const port = process.env.PORT ?? 4500;
-  return `http://localhost:${port}/api/projects/${projectId}/video`;
+  const base = `http://localhost:${port}`;
+  const walk = (node: unknown): unknown => {
+    if (Array.isArray(node)) return node.map(walk);
+    if (node && typeof node === "object") {
+      return Object.fromEntries(
+        Object.entries(node as Record<string, unknown>).map(([key, value]) => [
+          key,
+          URL_KEYS.has(key) && typeof value === "string" && value.startsWith("/")
+            ? `${base}${value}`
+            : walk(value),
+        ]),
+      );
+    }
+    return node;
+  };
+  return walk(timeline) as TimelineDocument;
 }
 
 // In-memory job store (reset on server restart, acceptable for local MVP)
@@ -100,7 +132,7 @@ async function executeRender(
     // metadata via `calculateMetadata`, so the render cannot disagree with the
     // document it was given.
     const propsFile = path.join(path.dirname(outputPath), `render-props-${jobId}.json`);
-    await fs.writeFile(propsFile, JSON.stringify({ timeline }));
+    await fs.writeFile(propsFile, JSON.stringify({ timeline: absolutizeTimelineUrls(timeline) }));
 
     const remotionBin = path.join(CLIENT_DIR, "node_modules", ".bin", "remotion");
     // index.tsx calls registerRoot() — required by the Remotion CLI entry-point validator

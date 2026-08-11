@@ -2,6 +2,7 @@ import { Router } from "express";
 import * as fs from "fs";
 import * as fsp from "fs/promises";
 import { resolveSafeMediaPath, type MediaKind } from "../services/media-download-service.js";
+import { requireProjectAccess } from "../middleware/project-access.js";
 
 /**
  * Serves downloaded stock media back to the renderer and the review UI.
@@ -13,6 +14,9 @@ import { resolveSafeMediaPath, type MediaKind } from "../services/media-download
  */
 
 const router = Router();
+
+// Every `:id` here is a project id — authorize it once, for every route.
+router.param("id", requireProjectAccess);
 
 const CONTENT_TYPES: Record<string, string> = {
   jpg: "image/jpeg",

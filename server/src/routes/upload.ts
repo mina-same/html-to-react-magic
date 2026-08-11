@@ -9,6 +9,7 @@ import {
   getVideoServePath,
 } from "../services/project-service.js";
 import { inspectMedia, validateAcceptedFormat } from "../services/media-service.js";
+import { assocScopeFor } from "../middleware/auth.js";
 
 const MAX_UPLOAD_MB = Number(process.env.MAX_UPLOAD_SIZE_MB ?? "500");
 
@@ -35,7 +36,9 @@ router.post("/", upload.single("video"), async (req, res) => {
   let project;
   try {
     // Create project directory structure first
-    project = await createProject();
+    // Stamp the owning association so the project is only ever visible to it
+    // (an admin creating one owns nothing, and it stays admin-only).
+    project = await createProject({ assocId: assocScopeFor(req.user!) ?? undefined });
 
     // Validate with ffprobe before accepting
     let metadata;

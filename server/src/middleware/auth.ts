@@ -61,3 +61,20 @@ export function requireOrgAccess(assocIdSource: "params" | "query" = "params", f
     res.status(403).json({ error: "ليس لديك صلاحية" });
   };
 }
+
+/**
+ * The association whose data this user may see, or `null` for an admin, who
+ * may see all of it. Same rule as `requireOrgAccess`, for resources whose
+ * owning association is stored on the record rather than passed in the URL.
+ */
+export function assocScopeFor(user: SessionUser): string | null {
+  if (user.role === "admin") return null;
+  return user.role === "association" ? user.id : user.assocId;
+}
+
+/** Whether `user` may read or modify a resource owned by `assocId`. */
+export function canAccessAssoc(user: SessionUser, assocId: string | undefined): boolean {
+  const scope = assocScopeFor(user);
+  if (scope === null) return true;
+  return assocId !== undefined && assocId === scope;
+}

@@ -3,8 +3,12 @@ import { isEditingError } from "@engine/shared";
 import { getProject, getRenderOutputPath } from "../services/project-service.js";
 import { startRender, getJob, cancelJob } from "../services/render-service.js";
 import { getTimeline, validateOrThrow } from "../services/timeline-service.js";
+import { requireProjectAccess } from "../middleware/project-access.js";
 
 const router = Router();
+
+// Every `:id` here is a project id — authorize it once, for every route.
+router.param("id", requireProjectAccess);
 
 // Start a render
 router.post("/projects/:id/render", async (req, res) => {

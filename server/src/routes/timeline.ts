@@ -11,8 +11,12 @@ import {
   validateOrThrow,
 } from "../services/timeline-service.js";
 import { videoUrlFor } from "../services/render-service.js";
+import { requireProjectAccess } from "../middleware/project-access.js";
 
 const router = Router();
+
+// Every `:id` here is a project id — authorize it once, for every route.
+router.param("id", requireProjectAccess);
 
 /** Read the current timeline. */
 router.get("/:id/timeline", async (req, res) => {

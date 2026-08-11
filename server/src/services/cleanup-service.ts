@@ -8,7 +8,8 @@ export async function cleanupExpiredProjects(): Promise<void> {
   const retentionMs = RETENTION_HOURS * 60 * 60 * 1000;
   const now = Date.now();
 
-  const projects = await listProjects();
+  // null = every project: retention applies regardless of which association owns it.
+  const projects = await listProjects(null);
   for (const project of projects) {
     // Don't delete actively running projects
     if (project.status === "rendering" || project.status === "extracting-audio" || project.status === "transcribing") {

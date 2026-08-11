@@ -95,7 +95,13 @@ export async function deleteProject(id: string): Promise<void> {
   }
 }
 
-export async function listProjects(): Promise<VideoProject[]> {
+/**
+ * Projects owned by `assocId`, or every project when it is `null` (admins).
+ * Projects with no recorded owner are returned only to admins — a project
+ * whose owner is unknown must not be handed to an association that may not
+ * own it.
+ */
+export async function listProjects(assocId: string | null): Promise<VideoProject[]> {
   try {
     await ensureDir(STORAGE_ROOT);
     const entries = await fs.readdir(STORAGE_ROOT, { withFileTypes: true });
@@ -104,6 +110,7 @@ export async function listProjects(): Promise<VideoProject[]> {
       if (!entry.isDirectory()) continue;
       const p = await getProject(entry.name);
       if (!p) continue;
+      if (assocId !== null && p.assocId !== assocId) continue;
       // Flag projects that have a finished render on disk
       try {
         await fs.access(getRenderOutputPath(p.id));

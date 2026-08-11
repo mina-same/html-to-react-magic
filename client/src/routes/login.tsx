@@ -5,7 +5,12 @@ import { Eye, EyeOff } from "lucide-react";
 import saaidLogo from "../assets/saaid-logo.png";
 
 export const Route = createFileRoute("/login")({
-  head: () => ({ meta: [{ title: "ساعِد — تسجيل الدخول" }] }),
+  head: () => ({
+    meta: [
+      { title: "ساعِد — تسجيل الدخول" },
+      { name: "robots", content: "noindex, nofollow" },
+    ],
+  }),
   component: LoginPage,
 });
 

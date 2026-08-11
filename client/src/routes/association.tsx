@@ -98,7 +98,12 @@ import InfluencerProfileModal from "@/components/association/modals/InfluencerPr
 import CampaignRequestModal from "@/components/association/modals/CampaignRequestModal";
 
 export const Route = createFileRoute("/association")({
-  head: () => ({ meta: [{ title: "ساعِد — لوحة الجمعية" }] }),
+  head: () => ({
+    meta: [
+      { title: "ساعِد — لوحة الجمعية" },
+      { name: "robots", content: "noindex, nofollow" },
+    ],
+  }),
   component: Association,
 });
 

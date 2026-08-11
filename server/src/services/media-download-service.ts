@@ -40,9 +40,16 @@ export function mediaDir(projectId: string, kind: MediaKind): string {
 /** Filenames are `<providerAssetId><ext>` — safe by construction, checked anyway (§21). */
 const SAFE_FILENAME = /^[A-Za-z0-9_-]+\.[A-Za-z0-9]+$/;
 
+/**
+ * Origin-relative on purpose: this URL is persisted in the timeline and later
+ * loaded by a browser, which resolves it against whatever host is serving the
+ * app. An absolute `http://localhost:PORT` URL pointed the *viewer's* machine
+ * at a port nothing was listening on, so media never loaded anywhere except a
+ * developer's own laptop. The renderer, which has no page origin, converts
+ * these back to absolute — see `absolutizeTimelineUrls` in render-service.
+ */
 export function mediaUrlFor(projectId: string, kind: MediaKind, filename: string): string {
-  const port = process.env.PORT ?? 4500;
-  return `http://localhost:${port}/api/projects/${projectId}/media/${kind}/${filename}`;
+  return `/api/projects/${projectId}/media/${kind}/${filename}`;
 }
 
 export interface DownloadOptions {

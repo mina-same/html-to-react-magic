@@ -21,8 +21,12 @@ import {
 } from "../services/timeline-service.js";
 import { videoUrlFor } from "../services/render-service.js";
 import type { TranscribeOptions } from "../types.js";
+import { requireProjectAccess } from "../middleware/project-access.js";
 
 const router = Router();
+
+// Every `:id` here is a project id — authorize it once, for every route.
+router.param("id", requireProjectAccess);
 
 // Swapping these lines is the whole cost of changing vendor (§2.3).
 const transcriptionProvider = new WhisperTranscriptionProvider(getChunkDir);

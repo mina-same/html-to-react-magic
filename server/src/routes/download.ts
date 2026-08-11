@@ -5,8 +5,12 @@ import { exportSRT } from "@engine/timeline-builder";
 import { getProject } from "../services/project-service.js";
 import { getRenderOutputPath } from "../services/project-service.js";
 import { getTimeline } from "../services/timeline-service.js";
+import { requireProjectAccess } from "../middleware/project-access.js";
 
 const router = Router();
+
+// Every `:id` here is a project id — authorize it once, for every route.
+router.param("id", requireProjectAccess);
 
 // Download rendered MP4
 router.get("/projects/:id/download/video", async (req, res) => {

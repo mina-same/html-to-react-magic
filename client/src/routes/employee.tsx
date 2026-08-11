@@ -17,7 +17,12 @@ import { cn } from "@/lib/utils";
 import type { Task, Employee } from "@/components/association/types";
 
 export const Route = createFileRoute("/employee")({
-  head: () => ({ meta: [{ title: "ساعِد — لوحة الموظف" }] }),
+  head: () => ({
+    meta: [
+      { title: "ساعِد — لوحة الموظف" },
+      { name: "robots", content: "noindex, nofollow" },
+    ],
+  }),
   component: EmployeeDashboard,
 });
 

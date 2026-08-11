@@ -77,6 +77,12 @@ export type VideoProject = {
   updatedAt: string;
   error?: string;
   hasRender?: boolean; // computed at list time, not persisted
+  /**
+   * Owning association (an association user's id). Employees inherit their
+   * association's projects. Absent on projects created before scoping existed,
+   * which are therefore visible only to admins.
+   */
+  assocId?: string;
 };
 
 // ─── Video metadata ───────────────────────────────────────────────────────────

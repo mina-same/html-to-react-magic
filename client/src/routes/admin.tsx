@@ -61,7 +61,12 @@ const NAV_GROUPS: DashboardNavGroup[] = [
 ];
 
 export const Route = createFileRoute("/admin")({
-  head: () => ({ meta: [{ title: "ساعِد — إدارة المنصة" }] }),
+  head: () => ({
+    meta: [
+      { title: "ساعِد — إدارة المنصة" },
+      { name: "robots", content: "noindex, nofollow" },
+    ],
+  }),
   component: Admin,
 });
 
