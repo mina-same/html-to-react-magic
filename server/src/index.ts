@@ -39,6 +39,10 @@ const CLIENT_DIST = path.resolve(__dirname, "../../client/dist");
 
 const app = express();
 
+// nginx terminates TLS in front of this process; trust its X-Forwarded-* headers
+// so req.protocol/req.ip reflect the original request.
+app.set("trust proxy", 1);
+
 app.use(
   cors({
     origin: process.env.CLIENT_URL ?? "http://localhost:5173",
@@ -87,7 +91,11 @@ app.use("/uploads", express.static(UPLOADS_DIR));
 
 if (process.env.NODE_ENV === "production") {
   app.use(express.static(CLIENT_DIST));
-  app.get("*", (_req, res) => {
+  // SPA fallback. Express 5's path-to-regexp rejects a bare "*" — the wildcard
+  // must be named ("/*splat"). Unknown /api and /uploads paths keep returning a
+  // real 404 instead of the HTML shell.
+  app.get("/*splat", (req, res, next) => {
+    if (req.path.startsWith("/api/") || req.path.startsWith("/uploads/")) return next();
     res.sendFile(path.join(CLIENT_DIST, "index.html"));
   });
 }

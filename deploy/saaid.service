@@ -1,0 +1,37 @@
+# Installed to /etc/systemd/system/saaid.service by deploy/02-setup-app.sh,
+# which substitutes __APP_DIR__ and __APP_USER__.
+[Unit]
+Description=Saaid platform (Express API + built SPA + Remotion renderer)
+After=network-online.target postgresql.service
+Wants=network-online.target
+Requires=postgresql.service
+
+[Service]
+Type=simple
+User=__APP_USER__
+Group=__APP_USER__
+WorkingDirectory=__APP_DIR__/server
+# STORAGE_DIR and PROJECT_STORAGE_DIR in .env are relative to this cwd.
+# The app calls dotenv itself, so server/.env is loaded from here. Deliberately
+# NOT an EnvironmentFile= — systemd's stricter parser would fail the whole unit
+# on a value dotenv accepts (inline #, unbalanced quotes in a pasted API key).
+Environment=NODE_ENV=production
+ExecStart=__APP_DIR__/server/node_modules/.bin/tsx src/index.ts
+Restart=always
+RestartSec=5
+# Renders spawn the Remotion CLI, which spawns Chrome — plenty of file handles.
+LimitNOFILE=65535
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=saaid
+
+# Hardening. ProtectHome is deliberately left off: `remotion browser ensure`
+# caches Chrome Headless Shell under the app user's ~/.cache, and renders fail
+# without it.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ReadWritePaths=__APP_DIR__ /home/__APP_USER__
+
+[Install]
+WantedBy=multi-user.target

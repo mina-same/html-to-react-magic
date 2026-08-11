@@ -17,7 +17,18 @@ function hashToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }
 
-function isProd(): boolean {
+/**
+ * Whether to mark the session cookie `Secure`.
+ *
+ * Defaults to on in production, but is overridable: a production deploy reached
+ * over plain HTTP (e.g. by bare IP, before a domain and certificate exist) would
+ * otherwise set a cookie the browser accepts and then never sends back, so every
+ * login appears to succeed and immediately log out. Set COOKIE_SECURE=false for
+ * that phase only, and remove it once the site is on HTTPS.
+ */
+function useSecureCookie(): boolean {
+  const override = process.env.COOKIE_SECURE;
+  if (override !== undefined) return override === "true";
   return process.env.NODE_ENV === "production";
 }
 
@@ -31,7 +42,7 @@ export async function createSession(res: Response, userId: string): Promise<void
   ]);
   res.cookie(SESSION_COOKIE, token, {
     httpOnly: true,
-    secure: isProd(),
+    secure: useSecureCookie(),
     sameSite: "lax",
     maxAge: SESSION_TTL_MS,
     path: "/",

@@ -1,0 +1,4 @@
+# Host-specific deploy config — contains the DB password and admin seed password.
+deploy/deploy.env
+
+.DS_Store
