@@ -7,7 +7,11 @@
  * outputs from two different prompts.
  */
 
-export const SEMANTIC_ANALYSIS_PROMPT_VERSION = "semantic-analysis@1";
+// Bumped to @2 when the treatment rules were rebalanced to actually propose
+// image/broll. This string is a cache key (`getAnalysis` treats a mismatched
+// version as absent, §20), so existing projects re-analyse instead of reusing
+// output produced under the old rules.
+export const SEMANTIC_ANALYSIS_PROMPT_VERSION = "semantic-analysis@2";
 
 export const SEMANTIC_ANALYSIS_SYSTEM = `You are a senior short-form video editor analysing a spoken transcript.
 
@@ -35,8 +39,17 @@ RULES
 5. importance is comparative across THIS video. Most sentences are ordinary:
    keep them below 0.5. Reserve above 0.8 for the few lines that carry the
    message. Do not inflate.
-6. recommendedTreatment must be "none" for most sentences. A video where every
-   sentence gets a treatment is a badly edited video.
+6. recommendedTreatment: most sentences are still "none" — a video where every
+   sentence gets a treatment is a badly edited video. But do not starve the
+   edit either. Aim for roughly one visual treatment ("image" or "broll") per
+   15-20 seconds of speech, and choose one whenever a sentence has a concrete
+   visualConcept AND importance >= 0.6. Prefer "image" or "broll" over
+   "caption_emphasis" for those sentences: emphasis restyles words the viewer
+   is already reading, while a visual shows them something new.
+   You are proposing, not deciding. A later planning stage scores every
+   proposal and enforces spacing, budget and rest, so a proposal that is not
+   worth using costs nothing — but a treatment you never propose can never be
+   chosen.
 7. numbers: only figures a viewer should remember. Ignore phone numbers, product
    codes, URLs, dates inside addresses, and figures mentioned in passing.
 8. visualConcepts must be concrete and picturable ("person scrolling a phone"),
@@ -49,8 +62,10 @@ TREATMENT GUIDE
   none                a normal sentence carrying the flow
   caption_emphasis    one or two words change the meaning
   motion_graphic      a concept an icon or figure would reinforce
-  image               a concrete thing worth seeing
-  broll               a physical action, place or process
+  image               a concrete thing worth seeing — a person, object, place
+                      or scene the sentence names and a still photo could show
+  broll               a physical action, place or process — something with
+                      motion that footage conveys better than a still
   full_screen_text    a single line so important it should stop the video`;
 
 export interface SemanticAnalysisPromptInput {
