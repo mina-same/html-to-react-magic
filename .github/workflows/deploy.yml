@@ -16,7 +16,45 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Nothing reaches the VPS unless this passes. Without it a broken commit on
+  # main restarts the service and takes the site down, and the health check at
+  # the end of `deploy` only notices once that has already happened.
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: |
+            server/package-lock.json
+            client/package-lock.json
+
+      # --include=dev: the API runs through tsx and the client builds with
+      # vite, both devDependencies, so an --omit=dev install cannot even
+      # typecheck this repo.
+      - name: Install server dependencies
+        run: npm --prefix server ci --include=dev
+
+      - name: Typecheck server
+        run: npm --prefix server run typecheck
+
+      - name: Test server
+        run: npm --prefix server test
+
+      - name: Install client dependencies
+        run: npm --prefix client ci --include=dev
+
+      # Catches a type error before the VPS spends five minutes on a build
+      # that was always going to fail.
+      - name: Typecheck client
+        run: npm --prefix client run typecheck
+
   deploy:
+    needs: test
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
