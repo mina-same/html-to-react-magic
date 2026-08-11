@@ -1,0 +1,60 @@
+# saaid-platform.com
+#
+# Only "/" is a public page. Every other route is the authenticated product
+# (login, dashboards, the captions workspace) and has nothing worth indexing,
+# so it is disallowed rather than crawled and discarded.
+
+User-agent: *
+Allow: /$
+Disallow: /login
+Disallow: /admin
+Disallow: /employee
+Disallow: /association
+Disallow: /captions
+Disallow: /uploads/
+Disallow: /api/
+
+# AI answer engines are allowed on purpose: the landing page is the only thing
+# they can reach, and being citable there is the whole point of the GEO work.
+# Flip any of these to Disallow if that policy ever changes.
+User-agent: GPTBot
+Allow: /$
+Disallow: /login
+Disallow: /admin
+Disallow: /employee
+Disallow: /association
+Disallow: /captions
+Disallow: /uploads/
+Disallow: /api/
+
+User-agent: OAI-SearchBot
+Allow: /$
+Disallow: /login
+Disallow: /admin
+Disallow: /employee
+Disallow: /association
+Disallow: /captions
+Disallow: /uploads/
+Disallow: /api/
+
+User-agent: ClaudeBot
+Allow: /$
+Disallow: /login
+Disallow: /admin
+Disallow: /employee
+Disallow: /association
+Disallow: /captions
+Disallow: /uploads/
+Disallow: /api/
+
+User-agent: PerplexityBot
+Allow: /$
+Disallow: /login
+Disallow: /admin
+Disallow: /employee
+Disallow: /association
+Disallow: /captions
+Disallow: /uploads/
+Disallow: /api/
+
+Sitemap: https://saaid-platform.com/sitemap.xml

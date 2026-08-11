@@ -1,0 +1,41 @@
+# ساعِد (SAAID)
+
+> الشريك الإعلامي للجمعيات الخيرية في المملكة العربية السعودية.
+> The media partner for charitable associations in Saudi Arabia.
+
+ساعِد is a media and communications partner working exclusively with charitable
+associations (جمعيات خيرية) in Saudi Arabia. It is not a donation platform and
+does not collect donations from the public; it is the agency that builds and
+runs an association's media presence on its behalf.
+
+- **Vision** — أن نكون الشريك الإعلامي الأول للجمعيات الخيرية في المملكة العربية السعودية
+  (to be the leading media partner for charitable associations in Saudi Arabia).
+- **Mission** — تمكين الجمعيات الخيرية من إيصال رسالتها الإنسانية لأكبر شريحة ممكنة
+  (to enable charitable associations to carry their humanitarian message to the
+  widest possible audience).
+
+## Services
+
+- **الظهور الإعلامي وبناء الهوية** — media presence and brand identity: building
+  the association's media identity and visual language, then managing it.
+- **إدارة الحسابات على منصات التواصل الاجتماعي** — social media account
+  management, aligning messaging and content with the association's goals.
+- **صناعة المحتوى المؤثر** — content production: human storytelling, awareness
+  and project explainer videos, field coverage of initiatives, interactive content.
+- **تصميم التقارير والملفات التعريفية** — turning association data into clear,
+  persuasive visual reports and official profiles.
+
+## Principles
+
+الأثر قبل الأرقام (impact before numbers) · الشفافية والمصداقية (transparency and
+credibility) · الشراكة لا التنفيذ فقط (partnership, not just execution) ·
+الاحترافية في خدمة العمل الخيري (professionalism in charitable work) ·
+الإنسان أولًا (people first)
+
+## Notes
+
+- Primary language: Arabic (ar-SA). The site is RTL.
+- Only `https://saaid-platform.com/` is public. All other routes are the
+  authenticated product for staff and partner associations and are disallowed
+  in robots.txt.
+- Canonical URL: https://saaid-platform.com/

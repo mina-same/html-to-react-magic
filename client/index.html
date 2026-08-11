@@ -3,17 +3,175 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>ساعِد</title>
-    <meta name="description" content="ساعِد - منصة العمل الخيري" />
+    <title>ساعِد | الشريك الإعلامي للجمعيات الخيرية في السعودية</title>
+    <meta
+      name="description"
+      content="ساعِد — الشريك الإعلامي للجمعيات الخيرية في المملكة العربية السعودية. إدارة حسابات التواصل الاجتماعي، صناعة محتوى مؤثر، بناء الهوية الإعلامية، وتصميم التقارير والملفات التعريفية."
+    />
+    <link rel="canonical" href="https://saaid-platform.com/" />
+
+    <!-- Only the handshake mark, not the full lockup: the two wordmark lines
+         are an illegible smudge once scaled to a 16px tab icon. -->
+    <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
+    <!-- Google needs a square favicon that is a multiple of 48px to show one
+         next to the search result; it also serves hi-DPI tabs. -->
+    <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192.png" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="ساعِد" />
+    <meta property="og:locale" content="ar_SA" />
+    <meta property="og:url" content="https://saaid-platform.com/" />
+    <meta
+      property="og:title"
+      content="ساعِد | الشريك الإعلامي للجمعيات الخيرية في السعودية"
+    />
+    <meta
+      property="og:description"
+      content="إدارة حسابات التواصل الاجتماعي، صناعة محتوى مؤثر، بناء الهوية الإعلامية، وتصميم التقارير والملفات التعريفية للجمعيات الخيرية."
+    />
+    <meta property="og:image" content="https://saaid-platform.com/og-image.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta
+      name="twitter:title"
+      content="ساعِد | الشريك الإعلامي للجمعيات الخيرية في السعودية"
+    />
+    <meta
+      name="twitter:description"
+      content="إدارة حسابات التواصل الاجتماعي، صناعة محتوى مؤثر، بناء الهوية الإعلامية، وتصميم التقارير والملفات التعريفية للجمعيات الخيرية."
+    />
+    <meta name="twitter:image" content="https://saaid-platform.com/og-image.jpg" />
+
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=Tajawal:wght@300;400;500;700;800;900&family=Cairo:wght@300;400;600;700&display=swap"
     />
+
+    <!-- Structured data. Lives in the static HTML, not in a React component, so
+         that crawlers which never execute JS still read it. -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "Organization",
+            "@id": "https://saaid-platform.com/#organization",
+            "name": "ساعِد",
+            "alternateName": "SAAID",
+            "url": "https://saaid-platform.com/",
+            "logo": "https://saaid-platform.com/favicon-192.png",
+            "image": "https://saaid-platform.com/og-image.jpg",
+            "description": "الشريك الإعلامي للجمعيات الخيرية في المملكة العربية السعودية: إدارة حسابات التواصل الاجتماعي، صناعة المحتوى المؤثر، بناء الهوية الإعلامية، وتصميم التقارير والملفات التعريفية.",
+            "areaServed": {
+              "@type": "Country",
+              "name": "المملكة العربية السعودية"
+            },
+            "knowsLanguage": ["ar", "en"]
+          },
+          {
+            "@type": "WebSite",
+            "@id": "https://saaid-platform.com/#website",
+            "url": "https://saaid-platform.com/",
+            "name": "ساعِد",
+            "inLanguage": "ar",
+            "publisher": { "@id": "https://saaid-platform.com/#organization" }
+          },
+          {
+            "@type": "Service",
+            "name": "خدمات ساعِد الإعلامية للجمعيات الخيرية",
+            "provider": { "@id": "https://saaid-platform.com/#organization" },
+            "areaServed": {
+              "@type": "Country",
+              "name": "المملكة العربية السعودية"
+            },
+            "hasOfferCatalog": {
+              "@type": "OfferCatalog",
+              "name": "الخدمات",
+              "itemListElement": [
+                {
+                  "@type": "Offer",
+                  "itemOffered": {
+                    "@type": "Service",
+                    "name": "الظهور الإعلامي وبناء الهوية"
+                  }
+                },
+                {
+                  "@type": "Offer",
+                  "itemOffered": {
+                    "@type": "Service",
+                    "name": "إدارة الحسابات على منصات التواصل الاجتماعي"
+                  }
+                },
+                {
+                  "@type": "Offer",
+                  "itemOffered": {
+                    "@type": "Service",
+                    "name": "صناعة المحتوى المؤثر"
+                  }
+                },
+                {
+                  "@type": "Offer",
+                  "itemOffered": {
+                    "@type": "Service",
+                    "name": "تصميم التقارير والملفات التعريفية"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>
+    <!-- The app is client-rendered, so a crawler that does not execute JS sees
+         an empty #root. Most AI answer engines do not execute JS. This mirrors
+         the landing page in plain HTML for them. Keep it in sync with the
+         landing sections if the copy changes; a real prerender/SSR step is the
+         durable fix if this page ever grows past a single screen of content. -->
+    <noscript>
+      <h1>ساعِد — الشريك الإعلامي للجمعيات الخيرية في السعودية</h1>
+      <p>
+        ساعِد شريك إعلامي متخصص في خدمة الجمعيات الخيرية في المملكة العربية
+        السعودية. رؤيتنا أن نكون الشريك الإعلامي الأول للجمعيات الخيرية في
+        المملكة، ورسالتنا تمكين الجمعيات الخيرية من إيصال رسالتها الإنسانية
+        لأكبر شريحة ممكنة.
+      </p>
+      <h2>خدماتنا</h2>
+      <ul>
+        <li>
+          <strong>الظهور الإعلامي وبناء الهوية</strong> — بناء الهوية الإعلامية
+          واللغة البصرية وإدارتها باحترافية.
+        </li>
+        <li>
+          <strong>إدارة الحسابات على منصات التواصل الاجتماعي</strong> — توحيد
+          الرسائل والمحتوى مع أهداف الجمعية.
+        </li>
+        <li>
+          <strong>صناعة المحتوى المؤثر</strong> — محتوى قصصي إنساني، فيديوهات
+          توعوية وتعريفية بالمشاريع، وتغطيات ميدانية للمبادرات والأنشطة.
+        </li>
+        <li>
+          <strong>تصميم التقارير والملفات التعريفية</strong> — تحويل بيانات
+          الجمعية إلى محتوى بصري واضح ومؤثر.
+        </li>
+      </ul>
+      <h2>لماذا ساعِد</h2>
+      <ul>
+        <li>الأثر قبل الأرقام</li>
+        <li>الشفافية والمصداقية</li>
+        <li>الشراكة لا التنفيذ فقط</li>
+        <li>الاحترافية في خدمة العمل الخيري</li>
+        <li>الإنسان أولًا</li>
+      </ul>
+      <p>
+        عملنا مع جمعيات تكاتف وإحسان وسند وغيرها من الجمعيات الرائدة.
+      </p>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
