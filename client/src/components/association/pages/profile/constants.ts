@@ -124,19 +124,6 @@ export const cardSubtitle: CSSProperties = {
 export const SPIN_KEYFRAMES =
   "@keyframes spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}} @keyframes blink{0%,100%{opacity:1}50%{opacity:.2}}";
 
-// ── AI system prompt ───────────────────────────────────────────────
-export const AI_SYSTEM_PROMPT = `أنت خليل، مساعد ذكاء اصطناعي متخصص في تحليل الجمعيات الخيرية.
-              قم بتحليل النص المقدم أو الملف واستخرج:
-              1. ملخص تنفيذي للجمعية (3-4 أسطر).
-              2. 4 أفكار تسويقية مبتكرة.
-              3. 3 نقاط ضعف أو تحديات إعلامية قد تواجهها الجمعية.
-              يجب أن يكون الرد بتنسيق JSON حصراً كالتالي:
-              {
-                "summary": "...",
-                "ideas": ["...", "..."],
-                "painPoints": ["...", "..."]
-              }`;
-
 // ── Helpers ────────────────────────────────────────────────────────
 
 /** Strip the `[وصف إضافي]:` / `[الوصف]:` prefix the analysis pipeline stores. */

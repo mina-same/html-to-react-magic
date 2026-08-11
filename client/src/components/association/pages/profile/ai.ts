@@ -130,6 +130,9 @@ export async function runAIAnalysis(
     if (fileObj) {
       const formData = new FormData();
       formData.append("file", fileObj);
+      // The association's own description grounds the analysis; without it the
+      // model has only the file and falls back to generic charity advice.
+      if (context) formData.append("context", context);
       response = await fetch("/api/ai/analyze-profile", {
         method: "POST",
         credentials: "include",
