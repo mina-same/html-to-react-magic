@@ -7,6 +7,14 @@ on:
     paths-ignore:
       - "**.md"
       - "docs/**"
+  # Runs the gate on a PR too, so a branch is proven green BEFORE it reaches
+  # main. Without this the tests first run on the push that is already
+  # deploying, which is too late to stop anything.
+  pull_request:
+    branches: [main]
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
   workflow_dispatch:
 
 # One deploy at a time. Two overlapping runs would fight over npm installs and
@@ -55,6 +63,9 @@ jobs:
 
   deploy:
     needs: test
+    # A pull request validates only. Deploying from one would put unmerged
+    # code on the production VPS.
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
