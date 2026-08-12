@@ -31,6 +31,13 @@ googleAuthRouter.get("/google", (req, res) => {
   res.redirect(`${GOOGLE_AUTH_URL}?${params.toString()}`);
 });
 
+/** Landing route per role — mirrors the mapping in client `routes/login.tsx`. */
+function homeForRole(role: string): string {
+  if (role === "admin") return "/admin";
+  if (role === "employee") return "/employee";
+  return "/association";
+}
+
 googleAuthRouter.get("/google/callback", async (req, res) => {
   const clientUrl = process.env.CLIENT_URL ?? "/";
   const { clientId, clientSecret, redirectUri } = config();
@@ -71,19 +78,22 @@ googleAuthRouter.get("/google/callback", async (req, res) => {
     // Link by google_id first, then by email, otherwise create a new
     // association account (matches the existing self-serve signup default).
     const { rows: byGoogleId } = await pool.query(
-      `select id from public.users where google_id = $1`,
+      `select id, role from public.users where google_id = $1`,
       [profile.sub],
     );
     let userId: string;
+    let role: string;
     if (byGoogleId.length > 0) {
       userId = byGoogleId[0].id;
+      role = byGoogleId[0].role;
     } else {
       const { rows: byEmail } = await pool.query(
-        `select id from public.users where lower(email) = lower($1)`,
+        `select id, role from public.users where lower(email) = lower($1)`,
         [profile.email],
       );
       if (byEmail.length > 0) {
         userId = byEmail[0].id;
+        role = byEmail[0].role;
         await pool.query(`update public.users set google_id = $1 where id = $2`, [
           profile.sub,
           userId,
@@ -92,15 +102,20 @@ googleAuthRouter.get("/google/callback", async (req, res) => {
         const { rows: created } = await pool.query(
           `insert into public.users (email, google_id, role, assoc_name)
            values (lower($1), $2, 'association', $3)
-           returning id`,
+           returning id, role`,
           [profile.email, profile.sub, profile.name ?? null],
         );
         userId = created[0].id;
+        role = created[0].role;
       }
     }
 
     await createSession(res, userId);
-    res.redirect(clientUrl);
+    // Send the user to their own dashboard, not the marketing page. Password
+    // login does this client-side (login.tsx routes on role once a session
+    // exists); this flow returns from Google as a server redirect, so it has to
+    // choose the destination itself. Same mapping as login.tsx.
+    res.redirect(`${clientUrl}${homeForRole(role)}`);
   } catch (err) {
     console.error("[auth/google] failed:", err);
     res.redirect(`${clientUrl}/login?error=google`);
